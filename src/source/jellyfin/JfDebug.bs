@@ -1,7 +1,16 @@
 ' Debug-build console trace for sign-in and Jellyfin calls. Include it wherever JfDebugTrace is called.
 ' DEBUG BUILDS ONLY (bs_const SB_DEBUG_SIGNIN): one console line naming the stage, the failure kind and the HTTP status. Never the URL,
-' the host, a header, the body, a token or a name: only these fixed words and numbers. Compiled out of a default build.
+' the host, a header, the body, a token or a name: only these fixed words and numbers.
+' A default build builds no line at all (#394). The answer is always "" and callers ignore it.
 function JfDebugTrace(stage as string, failure as dynamic, code as dynamic) as string
+    #if SB_DEBUG_SIGNIN
+        print JfDebugLine(stage, failure, code)
+    #end if
+    return ""
+end function
+
+' The line JfDebugTrace prints.
+function JfDebugLine(stage as string, failure as dynamic, code as dynamic) as string
     reason = "-"
     if type(failure) = "roAssociativeArray"
         if failure.reason <> invalid
@@ -12,12 +21,7 @@ function JfDebugTrace(stage as string, failure as dynamic, code as dynamic) as s
     if code <> invalid
         status = code.toStr()
     end if
-    line = "[sb-debug] call stage=" + stage + " kind=" + reason + " http=" + status
-    #if SB_DEBUG_SIGNIN
-        print line
-    #end if
-    ' Returned so a default build (no print) still uses it; callers ignore it. It holds only fixed words and numbers.
-    return line
+    return "[sb-debug] call stage=" + stage + " kind=" + reason + " http=" + status
 end function
 
 ' Whole milliseconds on `clock` (an roTimespan, or anything with totalMilliseconds()), 0 when there is none. A duration, never a time of day. The phase timings (ms:*, n:*) are read with this.
@@ -66,7 +70,7 @@ function JfDebugKeyWord(key as string) as string
     return "other"
 end function
 
-' The exit-evidence traces. Each body is wholly inside #if SB_DEBUG_SIGNIN, so a release build does one empty call and none of the word cleaning, comparing or string building runs on the render thread (JfDebugTrace builds its line even where it does not print).
+' The exit-evidence traces. Each body is wholly inside #if SB_DEBUG_SIGNIN, so a release build does one empty call and none of the word cleaning, comparing or string building runs on the render thread (their words are cleaned before JfDebugTrace is reached).
 ' One line per key press: the key (fixed list), whether the scene took it, and which screen had it. An unhandled key goes to Roku (Back then leaves the channel).
 sub JfDebugKey(key as string, handled as boolean, onGuide as boolean, onChannels as boolean)
     #if SB_DEBUG_SIGNIN
