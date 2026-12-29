@@ -919,6 +919,22 @@ sub main()
     filmRows = GuidePanelRows(false, true, false)
     bareRows = GuidePanelRows(true, false, false)
     check("panel rows: the facts follow the episode line, take its place without one, and an absent row collapses", episodeRows.metaY = 216 and episodeRows.top = 260 and filmRows.metaY = 172 and filmRows.top = 216 and bareRows.top = 216)
+    unlocked = { on: false, cap: "kids", pinSet: true }
+    locked = { on: true, cap: "kids", pinSet: true }
+    bare = { on: false, cap: "kids", pinSet: false }
+    modeRow = function(family as object, key as string) as string
+        todo = GuideFamilyRowStep(family, { kind: "familyMode", key: key })
+        if todo.step = "pad" then return todo.purpose
+        return todo.step
+    end function
+    check("family row: turning on needs a PIN to be set first, else none", modeRow(unlocked, "OK") = "on" and modeRow(unlocked, "right") = "on" and modeRow(unlocked, "left") = "none" and modeRow(bare, "OK") = "set" and modeRow(bare, "right") = "set")
+    check("family row: turning off asks for the PIN, on OK and Left only", modeRow(locked, "OK") = "off" and modeRow(locked, "left") = "off" and modeRow(locked, "right") = "none")
+    capOff = GuideFamilyRowStep(unlocked, { kind: "familyCap", key: "right" })
+    capOn = GuideFamilyRowStep(locked, { kind: "familyCap", key: "right" })
+    check("family row: a new cap is stored at once when off and asks for the PIN when on", capOff.step = "cap" and capOff.cap = "teens" and capOn.step = "pad" and capOn.purpose = "cap" and capOn.cap = "teens")
+    check("family row: a cap that would not change does nothing", GuideFamilyRowStep({ on: true, cap: "teens", pinSet: true }, { kind: "familyCap", key: "right" }).step = "none")
+    changing = GuideFamilyRowStep(locked, { kind: "changePin", key: "OK" })
+    check("family row: Change PIN opens the pad", changing.step = "pad" and changing.purpose = "change")
     tagged = GuidePanelRows(true, true, true, true)
     check("panel rows: the rating tag sits under the facts and moves the rows below it", tagged.tagY = 260 and tagged.top = 300 and episodeRows.tagY = episodeRows.top)
     rated = GuideCellOf({ startMs: 0#, endMs: 10#, itemId: "a", isBreak: false }, "c", { a: { kind: "movie", title: "T", rating: "PG" } }, 0#, 10#)

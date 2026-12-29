@@ -335,33 +335,20 @@ sub readFamily()
     if m.state <> invalid then m.state.family = m.family
 end sub
 
-' OK, Left or Right on a Family Mode row (Fire's kidsModeStep): a change that needs the PIN opens the pad.
+' OK, Left or Right on a Family Mode row: GuideFamilyRowStep says what it does; this does it.
 sub onFamilyRow(action as object)
-    if action.kind = "changePin"
-        m.pad = FamilyPadStart("change")
-    else if action.kind = "familyCap"
-        cap = GuideFamilyCapNext(m.family.cap, action.key)
-        if cap <> m.family.cap
-            if m.family.on
-                m.pad = FamilyPadStart("cap", cap)
-            else
-                record = FamilyLockRead(familySection())
-                record.cap = cap
-                FamilyLockWrite(familySection(), CreateObject("roRegistry"), record)
-                readFamily()
-            end if
-        end if
-    else if m.family.on
-        ' Right and OK ask for "on": only OK and Left turn it off.
-        if action.key <> "right" then m.pad = FamilyPadStart("off")
-    else if action.key <> "left"
-        if m.family.pinSet
-            record = FamilyLockRead(familySection())
-            record.on = true
-            if FamilyLockWrite(familySection(), CreateObject("roRegistry"), record) then familyChanged()
-        else
-            m.pad = FamilyPadStart("set")
-        end if
+    todo = GuideFamilyRowStep(m.family, action)
+    if todo.step = "pad"
+        m.pad = FamilyPadStart(todo.purpose, todo.cap)
+    else if todo.step = "cap"
+        record = FamilyLockRead(familySection())
+        record.cap = todo.cap
+        FamilyLockWrite(familySection(), CreateObject("roRegistry"), record)
+        readFamily()
+    else if todo.step = "on"
+        record = FamilyLockRead(familySection())
+        record.on = true
+        if FamilyLockWrite(familySection(), CreateObject("roRegistry"), record) then familyChanged()
     end if
     render()
 end sub
