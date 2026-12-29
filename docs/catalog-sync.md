@@ -224,7 +224,7 @@ On a debug build the console shows `[sb-debug] call stage=... kind=... http=0` l
 
 
 ## Kept between launches (#259)
-Roku's storage (file system reference): `tmp:/` is cleared when the channel exits; `cachefs:/` is RAM, cleared on reboot and evictable at any time; only the registry (about 16 KB) is durable. So the catalog cannot be durable here. The viewer's marks, channel choices and library choice are already in the registry; this adds the catalog as a best-effort speed-up.
+Roku's storage (file system reference): `tmp:/` is cleared when the channel exits; `cachefs:/` is RAM, cleared on reboot and evictable at any time; only the registry (32 KB after compression) is durable. So the catalog cannot be durable here. The viewer's marks, channel choices and library choice are already in the registry; this adds the catalog as a best-effort speed-up.
 
 - **What.** The fetch's raw items, series and collections (`app/SnapshotCache.bs`, one JSON file `cachefs:/stationbreak-snapshot.json`, `platform/SnapshotCacheFile.bs`). On a hit they go through the same `JfSnapBuild` (`PoolSnapshotOf`) as a fresh walk, so the file is never trusted: a bad, cut-short, other-account or other-choice file is deleted and read as a miss (the full walk).
 - **Key.** Server, user and the ticked libraries. Only for a stored library choice: with none, the libraries read depend on the server's listing, so nothing is kept or used.

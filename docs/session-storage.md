@@ -59,7 +59,7 @@ app gets `m.global.session = { baseUrl, token, deviceId }`, set on sign-in and t
 
 ## The registry budget
 
-The registry is small (about 16 KB for the whole channel on a Roku) and the session shares it with the viewer's channel choices
+The registry is small ([32 KB after zlib compression](https://developer.roku.com/docs/references/brightscript/components/roregistry.md) for the whole channel) and the session shares it with the viewer's channel choices
 (`stationbreak.lineup`, one value per account, up to 4,096 characters each, kept after sign-out). So that a full registry cannot sign the viewer
 out (#135, #93):
 

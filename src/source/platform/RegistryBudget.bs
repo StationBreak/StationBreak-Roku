@@ -1,6 +1,6 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' The channel's registry is small (about 16 KB for the whole channel on a Roku) and shared: the session (SessionStore.bs), the viewer's per-account
+' The channel's registry is small (32 KB after zlib compression for the whole channel, developer.roku.com roRegistry) and shared: the session (SessionStore.bs), the viewer's per-account
 ' channel choices (ViewerChoices.bs) and, later, the captions choices all live in it. A session write that finds it full must not clear the stored
 ' session (#135), so the space is checked BEFORE a write and, when it is short, the oldest stored choices of OTHER accounts are evicted first.
 '
@@ -13,7 +13,7 @@
 
 ' Room a session write may always use: the largest session is the token (JfMaxSecretChars = 1024), the server's base path (up to JfMaxAddressInputChars =
 ' 2048), the host (up to 253), the two ids (64), the other values and the key names (about 200), and the device id (32): about 3.6 KB, so 4,096. The
-' registry is about 16 KB. The reserve is enforced LIVE against GetSpaceAvailable; the three-account cap (channel choices only, #93) is hygiene, not a guarantee that
+' registry is 32 KB compressed. The reserve is enforced LIVE against GetSpaceAvailable; the three-account cap (channel choices only, #93) is hygiene, not a guarantee that
 ' three full accounts plus the reserve fit. What is given up first is decided in app/AccountValuesBudget.bs, the one policy source.
 function RegistryBudgetReserve() as integer
     return 4096
@@ -30,7 +30,7 @@ function RegistryBudgetEntryOverhead() as integer
     return 32
 end function
 
-' The most a budget's reserve may ask for (about half of the registry): a larger one is read as this, so a bad value cannot make every write refuse for ever.
+' The most a budget's reserve may ask for (about a quarter of the registry): a larger one is read as this, so a bad value cannot make every write refuse for ever.
 function RegistryBudgetReserveCap() as integer
     return 8192
 end function
