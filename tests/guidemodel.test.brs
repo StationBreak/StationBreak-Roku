@@ -1120,6 +1120,8 @@ sub main()
     check("neighbour: the next higher number", GuideNeighbourOf(left, 5).id = "b")
     check("neighbour: else the next lower, not the lowest", GuideNeighbourOf(left, 9).id = "b")
     check("neighbour: none with nothing left", GuideNeighbourOf([], 9) = invalid)
+    check("neighbour: only a lower or only a higher one", GuideNeighbourOf([left[0]], 9).id = "a" and GuideNeighbourOf([left[1]], 1).id = "b")
+    check("neighbour: a channel that took the number, when it is the only one", GuideNeighbourOf([left[1]], 7).id = "b")
     check("a listed channel is found", GuideListsChannel(left, "a") and not GuideListsChannel(left, "c"))
     gone = { id: "c", shown: false }
     onAir = { channelId: "c", blockEndMs: 5000# }

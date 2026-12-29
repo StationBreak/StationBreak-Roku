@@ -1959,13 +1959,14 @@ function GuideOffAirDetail(lineup as object, channel as object, nowMs as double,
 end function
 
 ' Where live goes when its channel (numbered `number`) has left the lineup (Fire's neighbourOf): the next higher number of the flip order, else the next
-' lower, never round to the lowest; invalid with nothing else.
+' lower, never round to the lowest; a channel that took its number when there is no other; invalid with no channel.
 function GuideNeighbourOf(order as object, number as integer) as dynamic
     below = invalid
     for each channel in order
         if channel.number > number then return channel
         if channel.number < number then below = channel
     end for
+    if below = invalid and order.count() > 0 then return order[0]
     return below
 end function
 
