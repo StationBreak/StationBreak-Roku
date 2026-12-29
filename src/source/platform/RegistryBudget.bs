@@ -135,8 +135,12 @@ function RegistrySlotWriteIn(section as object, registry as dynamic, key as stri
         return false
     end if
     if not section.Flush()
-        ' The put-back stays in memory only and is not retried. If it is refused too, the slot is deleted, so a later flush never saves a value the caller was told was not saved.
-        if before = "" or not section.Write(key, before) then section.Delete(key)
+        ' After a refused flush the put-back value stays in memory only and is deliberately not retried: these flags are never worth a second attempt.
+        if before = ""
+            section.Delete(key)
+        else
+            section.Write(key, before)
+        end if
         return false
     end if
     return true

@@ -74,7 +74,32 @@ function PausedPlaceStoreSaveIn(section as object, registry as dynamic, serverId
     if before = value
         return true
     end if
-    return RegistrySlotWriteIn(section, registry, key, value)
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return false
+    end if
+    space = RegistrySpace(registry)
+    if space < 0
+        return false
+    end if
+    need = len(value) - len(before) + RegistryBudgetReserve() + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if space < need
+        return false
+    end if
+    if not section.Write(key, value)
+        return false
+    end if
+    if not section.Flush()
+        ' A refused flush puts the previous value back (in memory). If that put-back is itself refused the NEW valid value would stay in memory, so the slot is deleted instead (a later flush then persists the deletion, never a value the
+        ' caller was told was not saved). Not retried: the worst case is no kept place.
+        if before = "" or not section.Write(key, before)
+            section.Delete(key)
+        end if
+        return false
+    end if
+    return true
 end function
 
 ' Clears the slot over a given section and registry: true only when the slot is empty AND that is on disk (an empty slot writes and flushes nothing). A registry that is not one, or a refused flush, answers false: the old place may still be on
