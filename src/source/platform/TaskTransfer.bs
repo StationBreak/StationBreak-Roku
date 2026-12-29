@@ -64,7 +64,6 @@ function JfTransfer(plan as object) as object
     xfer.setUrl(plan.url)
     if plan.https
         xfer.setCertificatesFile("common:/certs/ca-bundle.crt")
-        xfer.initClientCertificates()
         xfer.enablePeerVerification(true)
         xfer.enableHostVerification(true)
     end if
