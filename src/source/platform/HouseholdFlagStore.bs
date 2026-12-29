@@ -121,39 +121,16 @@ end function
 
 ' The keys of other accounts' flags (not `keepKey`'s); an empty or odd keepKey lists NOTHING, as LibraryChoiceOtherKeys does.
 function HouseholdFlagOtherKeys(section as object, keepKey as string) as object
-    out = []
-    if not HouseholdFlagKeyOk(keepKey)
-        return out
-    end if
-    for each key in section.GetKeyList()
-        if HouseholdFlagKeyOk(key) and key <> keepKey
-            out.push(key)
-        end if
-    end for
-    return out
+    return AccountOtherKeys(section, HouseholdFlagKeyPrefix(), keepKey)
 end function
 
 ' RegistryBudget's evict: deletes ONE other account's flag (a lost one only means that account sees the collections on again), and says whether it did and flushed. A refused flush puts the value back.
 function HouseholdFlagEvictOther(section as object, keepKey as string) as boolean
-    for each key in HouseholdFlagOtherKeys(section, keepKey)
-        before = section.Read(key)
-        section.Delete(key)
-        if not section.Flush()
-            ' The flush was refused: the value is put back, so nothing is half gone (#301).
-            section.Write(key, before)
-            return false
-        end if
-        return true
-    end for
-    return false
+    return AccountEvictOther(section, HouseholdFlagKeyPrefix(), keepKey)
 end function
 
 function HouseholdFlagEvictable(section as object, keepKey as string) as integer
-    total = 0
-    for each key in HouseholdFlagOtherKeys(section, keepKey)
-        total = total + len(key) + len(section.Read(key))
-    end for
-    return total
+    return AccountEvictable(section, HouseholdFlagKeyPrefix(), keepKey)
 end function
 
 ' Forgets the account's flag (a NEW sign-in): the default again. False when the flush was refused.
@@ -165,12 +142,5 @@ function HouseholdFlagClear(section as object, serverId as dynamic, userId as dy
     if not section.Exists(key)
         return true
     end if
-    before = section.Read(key)
-    section.Delete(key)
-    if not section.Flush()
-        ' The flush was refused: the value is put back (#301).
-        section.Write(key, before)
-        return false
-    end if
-    return true
+    return AccountDeleteFlushed(section, key)
 end function

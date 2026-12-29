@@ -59,3 +59,43 @@ function AccountKeyRekey(key as dynamic, fromPrefix as string, toPrefix as strin
     parts = key.split(".")
     return AccountKey(toPrefix, parts[1], parts[2])
 end function
+
+' The keys of the store `prefix` that belong to accounts other than the one whose key is `keepKey`, in the section's order. A `keepKey` that is not an
+' account key of that store ("" included) lists NOTHING: "keep nothing" is not expressible here, so no caller can evict every account's value by
+' passing an empty key by mistake.
+function AccountOtherKeys(section as object, prefix as string, keepKey as string) as object
+    out = []
+    if not AccountKeyOk(keepKey, prefix) then return out
+    for each key in section.GetKeyList()
+        if AccountKeyOk(key, prefix) and key <> keepKey then out.push(key)
+    end for
+    return out
+end function
+
+' The bytes of the other accounts' values in the store `prefix`.
+function AccountEvictable(section as object, prefix as string, keepKey as string) as integer
+    total = 0
+    for each key in AccountOtherKeys(section, prefix, keepKey)
+        total = total + len(key) + len(section.Read(key))
+    end for
+    return total
+end function
+
+' Deletes ONE other account's value in the store `prefix`, the FIRST key the section lists, which is arbitrary (no recency is kept), and says whether
+' it did and flushed.
+function AccountEvictOther(section as object, prefix as string, keepKey as string) as boolean
+    for each key in AccountOtherKeys(section, prefix, keepKey)
+        return AccountDeleteFlushed(section, key)
+    end for
+    return false
+end function
+
+' Deletes `key` and flushes. A refused flush puts the value back, so a later flush does not delete what the caller was told is still there (#187, #301).
+function AccountDeleteFlushed(section as object, key as string) as boolean
+    had = section.Exists(key)
+    before = section.Read(key)
+    section.Delete(key)
+    if section.Flush() then return true
+    if had then section.Write(key, before)
+    return false
+end function
