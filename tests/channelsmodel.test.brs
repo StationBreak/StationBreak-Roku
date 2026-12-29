@@ -1044,6 +1044,11 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheck(screen.panel = invalid, "Cancel closes the question")
     screen = ChannelsKey(screen, "OK", emptyCtx).screen
     screen = ChannelsKey(screen, "OK", emptyCtx).screen
+    outcome = ChannelsKey(screen, "back", emptyCtx)
+    ChannelsCheck(outcome.screen.panel = invalid and outcome.effects.count() = 0, "Back closes the consent question and changes nothing")
+    screen = outcome.screen
+    screen = ChannelsKey(screen, "OK", emptyCtx).screen
+    screen = ChannelsKey(screen, "OK", emptyCtx).screen
     ChannelsCheckText(ChannelsTestPanelKind(screen), "confirmOptIn", "the question opens again")
     screen = ChannelsKey(screen, "up", emptyCtx).screen
     ChannelsCheckWhole(screen.choice, 0, "up focuses the confirmation")
@@ -1055,6 +1060,13 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheck(confirmed.optInConfirmed = true, "with the viewer's consent")
     ChannelsCheckText(confirmed.state, "on", "and switched on")
     ChannelsCheckText(ChannelsTestRow(screen.rows, optInId).group, "on", "the row moves to On")
+
+    ' Watch tunes the row's channel and leaves the screen
+    screen = ChannelsOpen(ctx, [])
+    screen = ChannelsTestFocusRow(screen, grownId, ctx)
+    outcome = ChannelsTestChoose(screen, "watch", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(outcome.effects), ["watch", "close"], "Watch tunes and leaves")
+    ChannelsCheckText(outcome.effects[0].channelId, grownId, "it tunes the row's channel")
 
     ' a new number
     screen = ChannelsOpen(ctx, [])
@@ -1098,6 +1110,14 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(screen.panel.holderName, recipes.grown2.name, "by name")
     ChannelsCheck(screen.panel.toDefault = false, "and it is not the default number")
     ChannelsCheckWhole(screen.choice, 0, "Swap is focused")
+    outcome = ChannelsKey(screen, "back", ctx)
+    ChannelsCheck(outcome.screen.panel = invalid and outcome.effects.count() = 0, "Back closes the swap question and changes nothing")
+    ChannelsCheckWhole(ChannelsTestRow(outcome.screen.rows, grownId).number, recipes.grown.number, "the row keeps its number")
+    screen = ChannelsTestChoose(ChannelsTestFocusRow(ChannelsOpen(ctx, []), grownId, ctx), "changeNumber", ctx).screen
+    for each move in moves.keys
+        screen = ChannelsKey(screen, move, ctx).screen
+    end for
+    screen = ChannelsKey(screen, "OK", ctx).screen
     outcome = ChannelsKey(screen, "OK", ctx)
     screen = outcome.screen
     ChannelsCheckList(ChannelsTestEffectKinds(outcome.effects), ["save"], "the swap is saved")
