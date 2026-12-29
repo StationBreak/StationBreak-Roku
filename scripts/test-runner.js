@@ -5005,6 +5005,19 @@ jellyfinSection(
   25,
 );
 
+// 7h3. Roku blocks publishing a channel that calls InitClientCertificates from 1 April 2027 (#159).
+section("7h3 no client certificates", () => {
+  const calls = fs
+    .readdirSync(path.join(root, "src"), { recursive: true })
+    .filter((name) => /\.(bs|brs|xml)$/.test(name))
+    .filter((name) =>
+      /initClientCertificates/i.test(
+        fs.readFileSync(path.join(root, "src", name), "utf-8"),
+      ),
+    );
+  record("no client certificates", calls.length === 0, calls.join(", "));
+});
+
 // The debug-only sign-in allowance (docs/debug-signin.md) is one compile-time switch, off in the committed manifest, and named by
 // `#if` in the two components that use it and nowhere else.
 section("7k debug sign-in is off by default", () => {
@@ -10486,6 +10499,7 @@ const sectionWeights = {
   "4y sync now": 1,
   "4d name fold": 3,
   "4ex extras filter": 1,
+  "7h3 no client certificates": 1,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,
   "4f rules timing": 4,

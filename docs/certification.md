@@ -33,22 +33,15 @@ submission and check the points marked "unverified".
   for anyone else. Exceptions to state plainly: the **demo `streamUrl` launch argument** (`main.bs`), which plays a URL the launcher supplies, in debug builds
   only (see `docs/deep-linking.md`, "Other untrusted launch input"); and what a server decides: redirects (`roUrlTransfer` follows them) and the segment URLs inside a
   playlist. Keep it that way: any future telemetry or update check would need this rule read first.
-- **`roHttpAgent.InitClientCertificates()` is deprecated, and the channel calls it.** `src/source/platform/TaskTransfer.bs:66` calls `xfer.initClientCertificates()`
-  on every HTTPS request made through `JfTransfer` (the one `roUrlTransfer` in `src/`, which implements `ifHttpAgent`, where the method lives; the Video node's own HTTP for
-  the stream and the sidecar does not make this call); the device checklist's "Certificates" item lists it. It is
-  not needed for a Jellyfin server, which never asks for Roku's client certificate. **Proposed follow-up (a separate small code change, not made here): remove that one
-  line**, keeping `setCertificatesFile` and both `enablePeerVerification` / `enableHostVerification` calls, and run the device checklist's certificates item
-  afterwards. Until then the static-analysis check may flag it.
+- **`roHttpAgent.InitClientCertificates()` is deprecated as of Roku OS 16.0** (an error that blocks publishing from 1 April 2027:
+  https://developer.roku.com/docs/references/brightscript/interfaces/ifhttpagent.md). The channel no longer calls it; a test keeps it out.
 
 ## Static-analysis self-audit (#123, row 9 and the static-analysis items; read from the repo, 2026-11-19)
 Roku's Static Analysis tool reports **errors** (the channel fails certification) and **warnings** (it may fail now or later, or hurt performance). The list below is
 from search summaries of Roku's Static Analysis pages and the Spring and Fall 2026 update posts (unverified against Roku's text); the full message list was not
 found, and the Developer Dashboard's own report is the place to confirm the open points.
-- **A deprecated API we use, with a deadline.** `roHttpAgent.InitClientCertificates()` is deprecated; per the summaries (unverified) Static Analysis **warns now and
-  reports an error from 1 April 2027 that blocks publishing**. `src/source/platform/TaskTransfer.bs:66` calls it; the proposed removal and what it keeps are above
-  ("Fall 2026 rules"). Two things the removal's follow-up should also do: update the device checklist's certificates item (`docs/spikes/device-checklist.md`, "Certificates", which
-  names the call and tests only "public certificate accepted, self-signed refused") so that it also covers "a certificate for another name" (listed today under "Response
-  code of a failed transfer"), making host verification part of that item; and note that the Video node's own TLS (the stream and the sidecar) relies on platform defaults, the three `roUrlTransfer` calls do not apply to it.
+- **Server TLS.** `JfTransfer` sets the CA bundle and turns peer and host verification on. The Video node's own TLS (the stream and the sidecar)
+  relies on platform defaults; those calls do not apply to it.
 - **Manifest (`src/manifest`), present:** `title`; `major_version`/`minor_version`/`build_version` (0/1/0; the summaries say Roku flags a manifest whose version
   attributes are all 0: unverified); `ui_resolutions=fhd`; `supports_input_launch=1`; `mm_icon_focus_fhd`/`hd`; `splash_screen_fhd`/`hd`/`sd`; `bs_const=SB_DEBUG_SIGNIN=false` (the
   debug flag is off in a release build). **`rsg_version=1.3` is present, so the rule that targets a MISSING `rsg_version=1.3` (a warning, and per the summaries an

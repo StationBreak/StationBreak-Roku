@@ -312,8 +312,8 @@ library, and put no address, key or title into a commit, an issue or a log.
 - [ ] **Timeouts.** The task cancels at 20 s (probe) and 30 s (everything else): this port's own numbers (the reference's probe call timeout
       is 20 s). Check they suit a slow home network and a transcode start.
 - [ ] **DELETE.** `SetRequest("DELETE")` then `AsyncGetToString()` is how `Videos/ActiveEncodings` is sent. Confirm the verb on the wire.
-- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + `InitClientCertificates()` + peer/host verification: confirm a
-      server with a public certificate (a test one) is accepted and a self-signed one is refused.
+- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + peer/host verification: confirm a
+      server with a public certificate (a test one) is accepted, and a self-signed one and one for another name are refused.
 - [ ] **Registry.** The session survives a channel restart and a reboot; signing out removes it (restart and see the sign-in); the device id
       survives sign-out and a channel update. The registry's size limit is no concern (nine short values).
 - [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
