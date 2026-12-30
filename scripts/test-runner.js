@@ -8825,7 +8825,7 @@ section("6q component script closure", () => {
         ["flipTo", "onDeepLink"].every((name) =>
           bare(subOf(scene, name)).includes("dropBroken()"),
         ) &&
-        /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*TransportLiveMs\([^\n]*\) >= TransportCutMs\(t\.block\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
+        /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*PlaybackHeldEnded\(TransportLiveMs\([^\n]*\), TransportCutMs\(t\.block\)\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
           bare(subOf(scene, "playHeld")),
         ) &&
         // The seek spinner's wiring: the seek is stamped, a retry drops the stamp, and each tick writes the state to the strip.
