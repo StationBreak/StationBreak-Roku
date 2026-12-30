@@ -4169,6 +4169,49 @@ section("4zl19 snow least time", () => {
   );
 });
 
+// 269. The guide panel's fetch for the rested programme, run: the subs cut from the compiled GuideOverlay and LiveScene, which cannot run headlessly as a whole.
+section("4zl20 guide panel fetch", () => {
+  runSetupBrs(
+    "guide panel fetch",
+    (staging) => {
+      const cut = (file, names) => {
+        const text = fs.readFileSync(
+          path.join(staging, "components", file),
+          "utf-8",
+        );
+        return names.map(
+          (name) =>
+            text.match(
+              new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+            )[0],
+        );
+      };
+      const subs = [
+        ...cut("GuideOverlay.brs", ["askAboutRested"]),
+        ...cut("LiveScene.brs", [
+          "onGuideRested",
+          "stopGuideDetails",
+          "onGuideDetails",
+        ]),
+      ];
+      return [
+        path.join(staging, "source", "ui", "InfoPanel.brs"),
+        writeCut(
+          "guidefetch.subs.brs",
+          subs
+            .join("\n")
+            .replace(
+              'CreateObject("roSGNode", "ItemDetailsTask")',
+              "fakeTask()",
+            ) + "\n",
+        ),
+        path.join(root, "tests", "guidefetch.test.brs"),
+      ];
+    },
+    (ran) => ran === 11,
+  );
+});
+
 // 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
 section("4zl10 stand-by clock", () => {
   runSetupBrs(
@@ -10705,6 +10748,7 @@ const sectionWeights = {
   "4zl8 library cheer": 1,
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
+  "4zl20 guide panel fetch": 1,
   "4zl19 snow least time": 1,
   "4zl11 server unreachable": 1,
   "4zl14 opening": 1,
