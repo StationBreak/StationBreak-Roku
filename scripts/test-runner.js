@@ -8359,8 +8359,8 @@ section("6q component script closure", () => {
     helpOk &&
     lineLabel !== null &&
     attrOf(lineLabel, "wrap") === "true" &&
-    attrOf(lineLabel, "maxLines") === "2" &&
-    Number(attrOf(lineLabel, "height")) >= 64 &&
+    attrOf(lineLabel, "maxLines") === "3" &&
+    attrOf(lineLabel, "height") === undefined &&
     Number(attrOf(lineLabel, "width")) <= 424 &&
     /placeMenuEntries\(about <> "", syncShown, item\)/.test(
       strip("GuideOverlay.bs"),

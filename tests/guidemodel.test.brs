@@ -593,7 +593,7 @@ sub main()
     laid = GuideSettingsLayout(GuideSettingsItems(), false)
     check("settings: the rows sit under Fire's flags, in order", laid.flags.count() = 5 and laid.flags[0].text = "PICTURE" and laid.flags[1].text = "PLAYBACK" and laid.flags[2].text = "FAMILY MODE" and laid.flags[3].text = "LIBRARY" and laid.flags[4].text = "ACCOUNT" and laid.rows.appearance = 200 and laid.rows.channelChange = 308 and laid.rows.familyMode = 416 and laid.rows.familyCap = 484 and laid.rows.libraries = 592 and laid.rows.update = 660 and laid.rows.signOut = 768 and laid.hidden.doesExist("userGuide") and laid.syncY = invalid)
     updating = GuideSettingsLayout(GuideSettingsItems(), true)
-    check("settings: the Update library line takes its own room under its row", updating.syncY = 724 and updating.hidden.doesExist("signOut"))
+    check("settings: the Update library line takes its own room under its row", updating.syncY = 724 and updating.rows.signOut = 876 and updating.hidden.doesExist("signOut"))
     scrolled = GuideSettingsLayout(GuideSettingsItems(), false, "userGuide")
     check("settings: a row below the room scrolls into it, and what leaves the top is not drawn", scrolled.rows.userGuide = 776 and not scrolled.hidden.doesExist("userGuide") and scrolled.hidden.doesExist("appearance") and scrolled.flags[0].text <> "PICTURE")
     locked = { on: true, cap: "tots", pinSet: true }

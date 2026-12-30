@@ -1204,7 +1204,7 @@ function GuideSettingsHelp(item as string, family = invalid as dynamic) as strin
     return ""
 end function
 
-' Where the Settings sheet puts its flags and rows, top to bottom under the title: a flag takes 40 px, a row 68, and the Update library line 68 under its row while it shows.
+' Where the Settings sheet puts its flags and rows, top to bottom under the title: a flag takes 40 px, a row 68, and the Update library line 108 under its row while it shows (three lines).
 ' A sheet taller than its room (above the help well) scrolls so the `focused` row is in view; a row or flag scrolled out of the room is left out and named in `hidden`.
 function GuideSettingsLayout(items as object, syncShown as boolean, focused = "" as string) as object
     layout = { rows: {}, flags: [], syncY: invalid, hidden: {} }
@@ -1219,13 +1219,13 @@ function GuideSettingsLayout(items as object, syncShown as boolean, focused = ""
         y = y + 68
         if item = "update" and syncShown
             layout.syncY = y - 4
-            y = y + 68
+            y = y + 108
         end if
     end for
     offset = 0
     if layout.rows.doesExist(focused)
         bottom = layout.rows[focused] + 56
-        if focused = "update" and syncShown then bottom = bottom + 68
+        if focused = "update" and syncShown then bottom = bottom + 108
         if bottom > GuideSettingsBottom() then offset = bottom - GuideSettingsBottom()
     end if
     for each item in items
