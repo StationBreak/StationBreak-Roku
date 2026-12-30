@@ -328,7 +328,13 @@ sub Main()
     check("file: a left-over staged file does not get in the way", SnapshotCacheFileWrite(io, key, 1#, raw) = true and io.files.count() = 1)
     check("file: no key keeps nothing", SnapshotCacheFileWrite(io, invalid, 1#, raw) = false)
 
+    check("there: the library alone", KeptFilesThere(io) = 1)
+    io.files[SnapshotCacheNewPath()] = "x"
+    io.files[LineupKeptPoolsPath()] = "x"
+    io.files[KeptDaysPath()] = "x"
+    check("there: one bit a file", KeptFilesThere(io) = 15)
     SnapshotCacheFileClear(io)
+    check("there: none", KeptFilesThere(io) = 0)
     check("clear: both files go", io.files.count() = 0)
     io.files[SnapshotCacheNewPath()] = "x"
     io.files[SnapshotCachePath()] = "y"

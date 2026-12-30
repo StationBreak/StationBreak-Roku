@@ -38,6 +38,8 @@ sub fetch()
     cacheKey = SnapshotCacheKeyOf(serverId, session.userId, choice)
     io = SnapshotCacheDeviceIo()
     if cacheKey <> invalid and not m.top.background
+        filesThere = KeptFilesThere(io)
+        JfDebugTrace("n:cache:launch", invalid, filesThere)
         if tryKept(io, cacheKey, serverId, session.userId)
             return
         end if
@@ -114,6 +116,10 @@ sub fetch()
                 keptWord = "kept"
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
+            filesThere = KeptFilesThere(io)
+            JfDebugTrace("n:cache:kept", invalid, filesThere)
+            fileBytes = io.size(SnapshotCachePath())
+            JfDebugTrace("bytes:cache:library", invalid, fileBytes)
         end if
         ' What LineupTask keys its kept channel answers by (app/LineupKept.bs); none when nothing was encoded.
         current.snapshot.contentDigest = current.raw.digest

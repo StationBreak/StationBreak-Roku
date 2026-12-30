@@ -64,6 +64,18 @@ function SnapshotCacheDeviceIo() as object
     }
 end function
 
+' Which kept files are there, as one number for the debug trace (#259): 1 the library, 2 a write that never reached its rename, 4 the pools, 8 the days. Asked at
+' launch, after the library is kept and after the lineup is built, it says whether the system took them while the channel ran or between runs.
+function KeptFilesThere(io as object) as integer
+    there = 0
+    bit = 1
+    for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath(), KeptDaysPath()]
+        if io.exists(path) then there = there + bit
+        bit = bit * 2
+    end for
+    return there
+end function
+
 ' Forgets what is kept (sign-out, a changed choice): every file.
 sub SnapshotCacheFileClear(io as object)
     for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath(), KeptDaysPath()]
