@@ -19,6 +19,13 @@ sub homesTests()
     pools = CurationCurate(snap, [a, b]).pools
     check("one home: the pool", sameTitles(pools["ch-b"].items, [s]) and pools["ch-b"].weights[s] = 2)
     check("one home: no guest on a channel with no homes", pools["ch-a"].items.count() = 0)
+    ' Titles built over fewer channels are reused, and the rest built, with the same answer.
+    known = {}
+    known.setModeCaseSensitive()
+    CurationCurate(snap, [a], known)
+    check("shared titles: built once", known.count() = 1)
+    again = CurationCurate(snap, [a, b], known).pools
+    check("shared titles: the same pool", sameTitles(again["ch-b"].items, [s]) and again["ch-b"].weights[s] = 2 and again["ch-a"].items.count() = 0)
 
     a = channel(snap, "ch-a", 100, ["Comedy"], itemsOf(lib, [s]), { anchors: [src("series", s)] })
     b = channel(snap, "ch-b", 200, ["Drama", "Mystery"], itemsOf(lib, [s]))

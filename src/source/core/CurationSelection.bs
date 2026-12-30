@@ -15,7 +15,7 @@
 '
 ' Needs Curation.bs, CurationDefaults.bs, Orderings.bs, Timeline.bs and Titles.bs.
 
-function CurationSelect(snapshot as object, candidates as object, pinned as object, optIn as object, room as integer, unranked = {} as object, homing = invalid as dynamic) as object
+function CurationSelect(snapshot as object, candidates as object, pinned as object, optIn as object, room as integer, unranked = {} as object, homing = invalid as dynamic, known = invalid as dynamic) as object
     defaults = CurationDefaults()
     all = []
     for each channel in candidates
@@ -25,7 +25,7 @@ function CurationSelect(snapshot as object, candidates as object, pinned as obje
     end for
     ' The lanes are built once: every later homing is of a subset of these channels.
     if homing = invalid
-        homing = CurationHoming(snapshot, all)
+        homing = CurationHoming(snapshot, all, known)
     end if
     on = pinned
     scores = CurationIdMap()

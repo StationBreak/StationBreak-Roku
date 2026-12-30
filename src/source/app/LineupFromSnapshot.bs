@@ -570,10 +570,10 @@ end function
 ' The curation over the day's basis (`plan.basis`, recipe numbers; invalid: the channels on): the channels of `qualified` in it are cut
 ' among themselves and with those of it switched off since 06:00, so no title changes home mid-day; one switched on since airs what
 ' the basis homes leave it (CurationLateOn, Fire's D1 and A5). Returns the switched-off ones, cut, whose titles stay theirs today.
-function LineupFromSnapshotCurateOn(qualified as object, plan as object, snapshot as object, details as dynamic, known as dynamic, opts as object, catalog as object, serverId as string, utcOffsetMinutes as integer, nowMs as double, tiers as object, index as object) as object
+function LineupFromSnapshotCurateOn(qualified as object, plan as object, snapshot as object, details as dynamic, known as dynamic, opts as object, catalog as object, serverId as string, utcOffsetMinutes as integer, nowMs as double, tiers as object, index as object, titles = invalid as dynamic) as object
     basis = plan.lookup("basis")
     if basis = invalid
-        LineupFromSnapshotCurate(qualified, snapshot, details, known, opts.pools)
+        LineupFromSnapshotCurate(qualified, snapshot, details, known, opts.pools, titles)
         return []
     end if
     inBasis = {}
@@ -627,7 +627,7 @@ function LineupFromSnapshotCurateOn(qualified as object, plan as object, snapsho
     basisMade = []
     basisMade.append(made)
     basisMade.append(off)
-    LineupFromSnapshotCurate(basisMade, snapshot, details, known, opts.pools)
+    LineupFromSnapshotCurate(basisMade, snapshot, details, known, opts.pools, titles)
     homes = { homeOf: CurationIdMap() }
     for each channel in basisMade
         if channel.curation <> invalid
@@ -652,7 +652,7 @@ end function
 ' Cuts each curated starter of `made` to what the curation gives it over all of them: its pool, with the title weights and trim caps
 ' its days are laid out with. `known` is the kept cut of this same choice (LineupKept.bs), used when it fits every one; `pools`, when
 ' not invalid, is given the cut for keeping.
-sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dynamic, known as dynamic, pools as dynamic)
+sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dynamic, known as dynamic, pools as dynamic, titles = invalid as dynamic)
     on = []
     for each channel in made
         if channel.curation <> invalid then on.push(channel.curation)
@@ -660,7 +660,7 @@ sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dyna
     if on.count() = 0 then return
     cut = LineupFromSnapshotKeptCurated(snapshot.items, on, known)
     if cut = invalid
-        curated = CurationCurate(snapshot, on)
+        curated = CurationCurate(snapshot, on, titles)
         cut = curated.pools
         for each id in cut
             cut[id].homed = {}
@@ -987,6 +987,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     ' 1: the planner's choice. Its hold tiers and pool index serve the chosen starters' pools below too.
     tiers = {}
     index = PoolIndexNew(snapshot)
+    ' The planner and the curation read the same titles: each is built once (CurationLanesOf).
+    titles = {}
+    titles.setModeCaseSensitive()
     lapAt = JfDebugClockMs(opts.timer)
     taken = []
     for each channel in opts.custom
@@ -1014,7 +1017,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     if plan = invalid
         choices = opts.choices
         if heldPlan <> invalid then choices = LineupFromSnapshotHeldChoices(heldPlan, opts.choices, catalog)
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: choices, taken: taken, tiers: tiers, index: index, pooled: pooled })
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: choices, taken: taken, tiers: tiers, index: index, pooled: pooled, titles: titles })
         if heldPlan <> invalid then LineupFromSnapshotHold(plan, heldPlan, opts.choices, catalog)
     end if
     ' The day's curation basis: the channels as the day started, kept with the choice (LineupKept.bs).
@@ -1061,7 +1064,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     end for
     ' Each title airs on its home channel (and as a guest where the curation allows), not on every channel that matches it.
     curateAt = JfDebugClockMs(opts.timer)
-    basisOff = LineupFromSnapshotCurateOn(qualified, plan, snapshot, details, knownCurated, opts, catalog, serverId, utcOffsetMinutes, nowMs, tiers, index)
+    basisOff = LineupFromSnapshotCurateOn(qualified, plan, snapshot, details, knownCurated, opts, catalog, serverId, utcOffsetMinutes, nowMs, tiers, index, titles)
     lapMs = JfDebugClockMs(opts.timer) - curateAt
     JfDebugTrace("ms:lineup:curation", invalid, lapMs)
     ' The viewer's own channels, over a library that has anything at all. Their pools are not kept (the starters' are).
