@@ -164,23 +164,38 @@ end function
 ' kids, adult animation and not for kids, format). `titleMs` is each title's airable time over every pool, each item once.
 ' A lane is { channel, pool, itemPos, cand, ms, score, anchor, candTone, candMs, guestOnly }: `cand` holds title indices,
 ' ascending, and ms, score and anchor run parallel to it; `itemPos` gives each pool item's candidate position, or -1.
-function CurationLanesOf(snapshot as object, channels as object) as object
+' `known` is a case-sensitive map of the titles of this snapshot built so far, by ID: each is built once over the calls that
+' share it (a title's facts come from the whole snapshot, so they do not depend on the channels).
+function CurationLanesOf(snapshot as object, channels as object, known = invalid as dynamic) as object
     pools = []
     for each channel in channels
         pools.push(CurationAirable(channel))
     end for
     distinct = CurationDistinctItems(pools)
+    if known = invalid
+        known = {}
+        known.setModeCaseSensitive()
+    end if
     wanted = {}
+    missing = {}
     for each entry in distinct
-        wanted[TitleIdOf(entry)] = true
+        id = TitleIdOf(entry)
+        wanted[id] = true
+        if not known.doesExist(id)
+            missing[id] = true
+        end if
     end for
     ' KidHoldNew builds tables, so once a run.
-    found = TitlesOf(KidHoldNew(), snapshot, wanted)
-    byId = {}
+    if missing.count() > 0
+        for each title in TitlesOf(KidHoldNew(), snapshot, missing)
+            known[title.id] = title
+        end for
+    end if
     ids = []
-    for each title in found
-        byId[title.id] = title
-        ids.push(title.id)
+    for each id in wanted
+        if known.doesExist(id)
+            ids.push(known[id].id)
+        end if
     end for
     ids.sort()
     titles = []
@@ -188,7 +203,7 @@ function CurationLanesOf(snapshot as object, channels as object) as object
     titleMs = []
     formats = { live: 0, animation: 1, anime: 2 }
     for each id in ids
-        title = byId[id]
+        title = known[id]
         tone = formats[title.format]
         if title.madeForKids
             tone = tone + 6

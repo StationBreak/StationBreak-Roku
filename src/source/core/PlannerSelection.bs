@@ -123,17 +123,17 @@ function PlannerFirstChoice(plan as object, starters as object) as object
     if room = invalid
         room = LineupPlannerPicks()
     end if
-    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, room, pinned)
+    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, room, pinned, invalid, plan.lookup("titles"))
     for each entry in selected.shelf
         shelf[entry.id] = entry.reason
     end for
-    PlannerKeptReasons(plan.snapshot, candidates, selected.on, kept, shelf)
+    PlannerKeptReasons(plan.snapshot, candidates, selected.on, kept, shelf, plan.lookup("titles"))
     return { on: selected.on, shelf: shelf }
 end function
 
 ' The reasons of the kept starters (PlannerSelection.kt, homedReasons), written into `shelf`: homed alongside the channels the
 ' selection put on, each is "empty" with nothing that fits, "tooThin" when it would not qualify, else "belowCap".
-sub PlannerKeptReasons(snapshot as object, candidates as object, on as object, kept as object, shelf as object)
+sub PlannerKeptReasons(snapshot as object, candidates as object, on as object, kept as object, shelf as object, known = invalid as dynamic)
     if kept.count() = 0
         return
     end if
@@ -144,7 +144,7 @@ sub PlannerKeptReasons(snapshot as object, candidates as object, on as object, k
         end if
     end for
     together.append(kept)
-    homes = CurationHoming(snapshot, together).homes(CurationIdSet(together))
+    homes = CurationHoming(snapshot, together, known).homes(CurationIdSet(together))
     for each channel in kept
         if CurationCandidateCount(homes, channel.id) = 0
             shelf[channel.id] = "empty"

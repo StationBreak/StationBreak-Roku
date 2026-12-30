@@ -16,9 +16,9 @@ function CurationHomes(snapshot as object, channels as object) as object
     return CurationRunHomes(CurationRun(snapshot, channels))
 end function
 
-' { pools: { channelId: pool }, homes } over the switched-on channels, in one run.
-function CurationCurate(snapshot as object, on as object) as object
-    state = CurationRun(snapshot, on)
+' { pools: { channelId: pool }, homes } over the switched-on channels, in one run. `known` is CurationLanesOf's.
+function CurationCurate(snapshot as object, on as object, known = invalid as dynamic) as object
+    state = CurationRun(snapshot, on, known)
     ' The homes first: the guests and their cap never move a home.
     homes = CurationRunHomes(state)
     return { pools: CurationRunPools(state), homes: homes }
@@ -71,15 +71,15 @@ function CurationLateOn(snapshot as object, channel as object, homes as dynamic)
 end function
 
 ' One run over a fixed channel list: the lanes, the candidate entries by title ({ lane, pos } in channel order) and the marks.
-function CurationRun(snapshot as object, channels as object) as object
-    return CurationRunOn(CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder)))
+function CurationRun(snapshot as object, channels as object, known = invalid as dynamic) as object
+    return CurationRunOn(CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder), known))
 end function
 
 ' A homing over `channels` that works out their lanes once and homes any subset of them: { homes: function(ids) }, `ids` a set.
 ' A subset re-runs only the homing and the stats. As in the reference, a title's time (for the quarter-share anchor rule) stays
 ' the time over every channel the homing was built over.
-function CurationHoming(snapshot as object, channels as object) as object
-    return { built: CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder)), homes: CurationHomingHomes }
+function CurationHoming(snapshot as object, channels as object, known = invalid as dynamic) as object
+    return { built: CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder), known), homes: CurationHomingHomes }
 end function
 
 function CurationHomingHomes(ids as object) as object
