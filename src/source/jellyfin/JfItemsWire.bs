@@ -1300,7 +1300,7 @@ function JfDetailsLogo(root as object, id as string) as dynamic
         tag = JfMember(root, "ParentLogoImageTag")
     end if
     if owner = invalid or not JfIsText(tag) then return invalid
-    if not CreateObject("roRegex", "^[A-Za-z0-9_-]{1,64}$", "").isMatch(tag) then return invalid
+    if len(tag) > 64 or not JfIsSegmentId(tag) then return invalid
     return { owner: owner, tag: tag }
 end function
 
