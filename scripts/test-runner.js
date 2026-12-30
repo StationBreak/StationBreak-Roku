@@ -10517,8 +10517,8 @@ section("6t brand fonts", () => {
     roles[m[1]] = { file: m[2], size: Number(m[3]) };
   const names = Object.keys(roles);
   record(
-    "BrandFonts.bs names 20 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
-    names.length === 20 &&
+    "BrandFonts.bs names 21 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 21 &&
       names.every(
         (n) =>
           /\.ttf$/.test(roles[n].file) &&

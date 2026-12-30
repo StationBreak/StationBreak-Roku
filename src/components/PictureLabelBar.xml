@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    The label along the top of the guide's picture window (Fire's PictureLabelBar.kt, #722): the channel's mark and number, then "Now playing: <title>"
+    (or another lead), or the channel's name alone. Dark in either theme, as all chrome over video is. `label` in: GuidePictureLabel's result, or invalid to hide.
+-->
+<component name="PictureLabelBar" extends="Group">
+    <interface>
+        <field id="label" type="assocarray" onChange="onLabel" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/PictureLabelBar.bs" />
+    <children>
+        <!-- The scrim: the page ground at 88% for 48 px, then fading out over 16 px. -->
+        <Rectangle id="scrim" translation="[0, 0]" width="640" height="48" color="0x1C1B19E0" />
+        <Rectangle id="fade0" translation="[0, 48]" width="640" height="4" color="0x1C1B19B4" />
+        <Rectangle id="fade1" translation="[0, 52]" width="640" height="4" color="0x1C1B1987" />
+        <Rectangle id="fade2" translation="[0, 56]" width="640" height="4" color="0x1C1B195A" />
+        <Rectangle id="fade3" translation="[0, 60]" width="640" height="4" color="0x1C1B192D" />
+        <ChannelMark id="mark" translation="[20, 12]" boxWidth="72" boxHeight="40" />
+        <Label id="number" translation="[112, 12]" height="40" color="0xF3EEE3FF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="22" />
+        </Label>
+        <Label id="lead" translation="[152, 12]" height="40" color="0xB3AB9DFF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
+        <Label id="title" translation="[152, 12]" width="468" height="40" color="0xF3EEE3FF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="22" />
+        </Label>
+    </children>
+</component>

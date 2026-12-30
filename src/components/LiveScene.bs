@@ -38,6 +38,7 @@ sub init()
     m.stanStatus = m.top.findNode("stanStatus")
     m.stanDetail = m.top.findNode("stanDetail")
     m.stan = invalid
+    m.stanKind = ""
     m.tuneCard = false
     m.prefs = ViewerPrefsOpen()
     m.snow = m.top.findNode("snow")
@@ -485,6 +486,7 @@ sub onLineup(event as object)
         if not m.guideOpen then showBannerRow(false, m.placeJoined)
         m.placeJoined = invalid
     end if
+    refreshPictureLabel()
     if previous = invalid
         openFirstVisitGuide()
     end if
@@ -1236,7 +1238,9 @@ sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbac
     m.card.visible = false
     m.video.visible = false
     m.stan = model
+    m.stanKind = kind
     drawStan()
+    refreshPictureLabel()
 end sub
 
 sub showRestStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
@@ -1287,6 +1291,7 @@ end sub
 
 sub hideStan()
     m.stan = invalid
+    m.stanKind = ""
     m.stanArt.visible = false
     m.stanHead1.visible = false
     m.stanHead2.visible = false
@@ -1312,6 +1317,7 @@ sub showCard(title as string, line as string)
     m.cardTitle.visible = true
     m.cardLine.visible = true
     m.video.visible = false
+    refreshPictureLabel()
 end sub
 
 ' The neutral card for the channel the viewer is on, when no stream is playing.
@@ -1341,6 +1347,7 @@ sub showVideo()
     m.cardTitle.visible = false
     m.cardLine.visible = false
     m.video.visible = true
+    refreshPictureLabel()
 end sub
 
 sub onStreamChanged()
@@ -2470,8 +2477,32 @@ function openGuide() as boolean
     stopTickTimerForGuide()
     armGuideClock()
     m.guide.setFocus(true)
+    refreshPictureLabel()
     return true
 end function
+
+' The label on the open guide's picture, from what the window shows now.
+sub refreshPictureLabel()
+    if not m.guideOpen then return
+    if m.channel = invalid or m.guide.playingChannelId = ""
+        m.guide.pictureLabel = invalid
+        return
+    end if
+    picture = "tuning"
+    block = invalid
+    if standInPlaying()
+        picture = "standIn"
+        block = m.standIn.piece
+    else if m.video.visible
+        picture = "playing"
+        if m.transport <> invalid and m.air <> invalid
+            if m.transport.mode = "behind" and m.air.channelId = m.channel.id then block = m.transport.block
+        end if
+    else if m.stanKind = "offAir" or m.stanKind = "trouble"
+        picture = "card"
+    end if
+    m.guide.pictureLabel = GuidePictureLabel(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes, picture, block)
+end sub
 
 ' The guide over a refused (empty) lineup: no channel to tune, but its menu row reaches Libraries (a changed choice reloads) and Sign out, which the card alone cannot (Fire's empty slate sends Back to the same menu).
 function openEmptyGuide() as boolean
@@ -2484,6 +2515,7 @@ function openEmptyGuide() as boolean
     m.guide.nowSeconds = clockNowSeconds()
     closeInfo()
     m.guide.playingChannelId = ""
+    m.guide.pictureLabel = invalid
     m.guide.model = GuideBuildModel({ channels: [], items: {} }, nowMs, GuideWindowSpanMs())
     m.guideOpen = true
     m.banner.visible = false
@@ -2534,6 +2566,7 @@ sub onGuideClockTimer()
     end if
     rebuildModel(gapMs)
     armGuideClock()
+    refreshPictureLabel()
 end sub
 
 ' With the guide open its own tick rebuilds the model, so the 60 s timer stops (it would rebuild a second time at its own phase); closeGuide restarts it for the time left of the 60 s since the last rebuild. With the guide's clock switched off the timer goes on.

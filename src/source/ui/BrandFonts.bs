@@ -18,6 +18,7 @@ function BrandFontRoles() as object
         detail: { uri: "pkg:/fonts/Manrope-Regular.ttf", size: 22 },
         tag: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 20 },
         label: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 22 },
+        pictureLabel: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 22 },
         bannerNumber: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 40 },
         strip: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 24 },
         initials: { uri: "pkg:/fonts/Manrope-Bold.ttf", size: 24 },
