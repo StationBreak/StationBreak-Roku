@@ -265,8 +265,8 @@
         <Label id="settingsHelp" translation="[72, 840]" width="376" height="120" color="0xB3AB9DFF" wrap="true" maxLines="4" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
-        <!-- The Update library line (Updating…, Updated at, a failure), under its row of the sheet: FIXED height (two lines). -->
-        <Label id="syncLineLabel" translation="[72, 448]" width="376" height="64" color="0xB3AB9DFF" wrap="true" maxLines="2" visible="false">
+        <!-- The Update library line (Updating…, Updated at, a failure), under its row of the sheet: as tall as its text, up to three lines (the longest failure), which GuideSettingsLayout leaves room for. No height: a set one overrides maxLines. -->
+        <Label id="syncLineLabel" translation="[72, 448]" width="376" color="0xB3AB9DFF" wrap="true" maxLines="3" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
         <!-- The Family Mode PIN pad (Fire's GuideKidsPin.kt), drawn over the sheet in its place. -->
