@@ -1,0 +1,26 @@
+' The label on the guide's picture window; the words come from GuidePictureLabel (ui/GuideModel.bs).
+sub init()
+    m.mark = m.top.findNode("mark")
+    m.number = m.top.findNode("number")
+    m.lead = m.top.findNode("lead")
+    m.title = m.top.findNode("title")
+    m.top.visible = false
+end sub
+
+sub onLabel()
+    label = m.top.label
+    m.top.visible = label <> invalid
+    if label = invalid then return
+    m.mark.markKey = label.markKey
+    m.mark.initials = label.initials
+    m.number.text = label.number
+    x = 112 + Int(m.number.boundingRect().width) + 20
+    text = label.title
+    if text = "" then text = label.name
+    m.lead.text = label.lead
+    m.lead.translation = [x, 12]
+    if label.lead <> "" then x = x + Int(m.lead.boundingRect().width) + 6
+    m.title.text = text
+    m.title.translation = [x, 12]
+    m.title.width = 620 - x
+end sub

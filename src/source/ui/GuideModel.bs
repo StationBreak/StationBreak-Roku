@@ -2061,6 +2061,34 @@ function GuideDepartHoldMs() as double
     return 3000#
 end function
 
+' The label along the top of the guide's picture (Fire's pictureLabelOf, #722): the channel and, when a show is named, its lead and title. `picture` says what
+' the window shows: "playing", "tuning" (no picture yet), "card" (off air or technical difficulties: what is up next) or "standIn" (a piece covering a dead
+' programme). `block` is the block being watched behind live ("playing"), the piece ("standIn") or invalid.
+function GuidePictureLabel(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer, picture as string, block as dynamic) as object
+    banner = invalid
+    lead = "Now playing:"
+    if picture = "card"
+        lead = "Up next:"
+        banner = GuideUpNextBanner(lineup, channel, nowMs, utcOffsetMinutes)
+    end if
+    if banner = invalid
+        banner = GuideBannerFor(lineup, channel, nowMs, utcOffsetMinutes)
+        ' A card with nothing further today names the channel alone.
+        if picture = "card" then banner.title = ""
+    end if
+    if picture = "tuning" then lead = "Tuning in:"
+    if block <> invalid
+        if picture = "standIn"
+            lead = "Programme change:"
+            banner = GuideProgrammeChangeBanner(banner, lineup.lookup("items"), block, nowMs, utcOffsetMinutes)
+        else if picture = "playing"
+            banner = GuideKeptBlockBanner(banner, lineup.lookup("items"), block, nowMs, utcOffsetMinutes)
+        end if
+    end if
+    if banner.title = "" then lead = ""
+    return { number: banner.numberText, name: banner.name, markKey: banner.markKey, initials: banner.initials, lead: lead, title: banner.title }
+end function
+
 ' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
 function GuideBannerPictureUp(info as dynamic) as dynamic
     if info = invalid then return invalid

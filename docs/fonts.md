@@ -32,6 +32,7 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 | detail | Manrope Regular | 22 | body 11 sp | second lines, times, hints, the guide's channel line |
 | tag | Manrope SemiBold | 20 | 10 sp SemiBold (PanelTagRow.kt) | the rating tag and channel box tags in the guide panel |
 | label | Manrope Medium | 22 | label 11 sp (tabular) | channel numbers and the clock in the guide, the menu chips |
+| pictureLabel | Manrope SemiBold | 22 | `PictureLabelBar` LabelSize 11 sp | the number and title on the guide's picture |
 | bannerNumber | Manrope SemiBold | 40 | `CableBanner` FlipNumberSize 20 sp | the large number on the sign-in screen |
 | strip | Manrope Medium | 24 | `TransportStrip` 12 sp | the transport line |
 | initials | Manrope Bold | 24 | `ChannelMark` 12 sp Bold | a mark's initials |
