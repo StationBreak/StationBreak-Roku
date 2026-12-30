@@ -176,8 +176,11 @@ function CurationLanesOf(snapshot as object, channels as object, known = invalid
         known = {}
         known.setModeCaseSensitive()
     end if
+    ' IDs keep their case: a plain associative array may fold the keys it gives back.
     wanted = {}
+    wanted.setModeCaseSensitive()
     missing = {}
+    missing.setModeCaseSensitive()
     for each entry in distinct
         id = TitleIdOf(entry)
         wanted[id] = true
