@@ -17,7 +17,7 @@ function GuideIsOnChannel(state as object) as boolean
 end function
 
 function activeSession() as dynamic
-    if m.signedIn then return {}
+    if m.signedIn then return { baseUrl: "http://h" }
     return invalid
 end function
 

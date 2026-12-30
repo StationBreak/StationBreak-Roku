@@ -94,6 +94,8 @@ sub init()
     m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
+    m.titleLogo = m.top.findNode("titleLogo")
+    m.titleLogo.observeField("ready", "onLogoReady")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
     m.detailMeta = m.top.findNode("detailMeta")
     m.detailTime = m.top.findNode("detailTime")
@@ -973,6 +975,12 @@ sub drawPanel()
     m.timeStart.text = details.timeStart
     m.timeLeft.text = details.timeLeft
     m.timeEnd.text = details.timeEnd
+    logo = ""
+    if more <> invalid then logo = answer.lookup("logo")
+    if logo = invalid then logo = ""
+    m.titleLogo.plated = GuideStrEq(m.theme, "Light")
+    m.titleLogo.source = logo
+    onLogoReady()
     showOverview(state, details.overview)
 end sub
 
@@ -1005,6 +1013,11 @@ sub askAboutRested()
     if id = "" or id = m.askedItem then return
     m.askedItem = id
     m.top.restedItem = id
+end sub
+
+' The text title stays until the logo is on screen (and when it never loads).
+sub onLogoReady()
+    m.detailTitle.visible = not m.titleLogo.ready
 end sub
 
 sub onPanelMore()
@@ -1071,6 +1084,7 @@ sub placeChannelMark(model as object, state as object, details as object)
     m.channelLine.width = lines.channelLine.width
     m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
     m.detailTitle.width = lines.title.width
+    m.titleLogo.translation = [lines.title.x, 104]
     m.detailSubtitle.translation = [lines.subtitle.x, m.detailSubtitle.translation[1]]
     m.detailSubtitle.width = lines.subtitle.width
 end sub

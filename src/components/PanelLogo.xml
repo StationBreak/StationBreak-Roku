@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+    A programme's logo in place of the guide panel's title (Fire's GuidePanelTitle.kt). `source` in: the image's address, or "" for none; `plated` in: the dark
+    plate under it in Light; `ready` out: the logo is on screen. A logo that does not load leaves ready false, so the text title stays.
+-->
+<component name="PanelLogo" extends="Group">
+    <interface>
+        <field id="source" type="string" onChange="onSource" />
+        <field id="plated" type="boolean" value="false" />
+        <field id="ready" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/PanelLogo.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/LogoModel.bs" />
+    <children>
+        <Rectangle id="plate" color="0x1C1B19EB" visible="false" />
+        <Poster id="image" loadDisplayMode="scaleToFit" />
+    </children>
+</component>

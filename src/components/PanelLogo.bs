@@ -1,0 +1,29 @@
+sub init()
+    m.plate = m.top.findNode("plate")
+    m.image = m.top.findNode("image")
+    ' The same roots the app's own requests trust.
+    m.image.setCertificatesFile("common:/certs/ca-bundle.crt")
+    m.image.observeField("loadStatus", "onLoadStatus")
+    m.top.visible = false
+end sub
+
+sub onSource()
+    if m.image.uri = m.top.source then return
+    m.top.visible = false
+    m.top.ready = false
+    m.image.uri = m.top.source
+end sub
+
+sub onLoadStatus()
+    if m.image.loadStatus <> "ready" or m.top.source = "" then return
+    size = GuideLogoSize(Int(m.image.bitmapWidth), Int(m.image.bitmapHeight), m.top.plated)
+    m.image.width = size.width
+    m.image.height = size.height
+    m.image.translation = [size.x, size.y]
+    m.plate.width = size.plateWidth
+    m.plate.height = size.plateHeight
+    m.plate.translation = [0, Int((64 - size.plateHeight) / 2)]
+    m.plate.visible = m.top.plated
+    m.top.visible = true
+    m.top.ready = true
+end sub

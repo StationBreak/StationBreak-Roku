@@ -1284,7 +1284,24 @@ function JfParseItemDetails(response as dynamic, asked as dynamic) as object
     value.criticRating = invalid
     if critic <> invalid then value.criticRating = Int(critic + 0.5)
     value.communityRating = JfDetailsScore(JfMember(root, "CommunityRating"), 10)
+    value.logo = JfDetailsLogo(root, id)
     return JfOk(value)
+end function
+
+' The item's own logo, else the nearest parent's (an episode has its series'), as { owner, tag }, or invalid (Fire's ItemDetailsMapper.logo). The tag
+' travels as a query value, so only a short run of the characters a Jellyfin tag is made of passes.
+function JfDetailsLogo(root as object, id as string) as dynamic
+    owner = id
+    tag = invalid
+    tags = JfMember(root, "ImageTags")
+    if type(tags) = "roAssociativeArray" then tag = JfMember(tags, "Logo")
+    if not JfIsText(tag)
+        owner = JfIdOf(JfMember(root, "ParentLogoItemId"))
+        tag = JfMember(root, "ParentLogoImageTag")
+    end if
+    if owner = invalid or not JfIsText(tag) then return invalid
+    if not CreateObject("roRegex", "^[A-Za-z0-9_-]{1,64}$", "").isMatch(tag) then return invalid
+    return { owner: owner, tag: tag }
 end function
 
 ' A score from 0 to `high`, else invalid (Fire's ItemDetailsMapper.number).
