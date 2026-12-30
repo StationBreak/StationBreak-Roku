@@ -372,6 +372,8 @@ sub main()
     full = JfParseItemDetails(resp("{`Id`:`" + did + "`,`Overview`:`A <b>bold</b> start.<br/>Second &amp; last &#33;`,`ProductionYear`:1999,`Genres`:[`Drama`,`Sci-Fi`],`RunTimeTicks`:54000000000}"), did)
     check("details: a full answer", full.ok and full.value.overview = "A bold start." + Chr(10) + "Second & last !" and full.value.year = 1999 and full.value.genres.count() = 2 and full.value.genres[1] = "Sci-Fi" and full.value.runtimeMinutes = 90)
     bare = JfParseItemDetails(resp("{`Id`:`" + did + "`}"), did)
+    facts = JfParseItemDetails(resp("{`Id`:`" + did + "`,`CriticRating`:84.6,`CommunityRating`:11,`MediaStreams`:[{`Type`:`Video`,`Width`:1920,`Height`:800},{`Type`:`Audio`,`Channels`:2},{`Type`:`Audio`,`Channels`:6,`IsDefault`:true},7,{`Type`:`Subtitle`}]}"), did).value
+    check("details: the picture's size, the default sound, captions and the scores in range", facts.videoWidth = 1920 and facts.videoHeight = 800 and facts.audioChannels = 6 and facts.hasSubtitles and facts.criticRating = 85 and facts.communityRating = invalid)
     check("details: a bare answer has nothing, and is still ok", bare.ok and bare.value.overview = invalid and bare.value.year = invalid and bare.value.genres.count() = 0 and bare.value.runtimeMinutes = invalid)
     fails("details: another item's answer", JfParseItemDetails(resp("{`Id`:`ffffffffffffffffffffffffffffffff`,`Overview`:`x`}"), did), "NotJellyfin")
     fails("details: no id in the answer", JfParseItemDetails(resp("{`Overview`:`x`}"), did), "NotJellyfin")

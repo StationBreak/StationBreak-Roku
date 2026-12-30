@@ -335,6 +335,46 @@ function GuidePanelRows(hasSubtitle as boolean, hasMeta as boolean, onNow as boo
     return { metaY: metaY, tagY: tagY, top: top }
 end function
 
+' The programme panel's tags in Fire's order (PanelTags.kt panelTagsOf): the rating, the picture's class, the sound, CC and the two scores. `more` is what the server said about the
+' item (invalid until it answers: the rating alone, which the lineup holds). Each is { label, text }; `label` is "" but for a score.
+function GuidePanelTags(rating as string, more = invalid as dynamic) as object
+    tags = []
+    if rating <> "" then tags.push({ label: "", text: rating })
+    if type(more) <> "roAssociativeArray" then return tags
+    picture = GuideResolutionTag(more.lookup("videoWidth"), more.lookup("videoHeight"))
+    if picture <> "" then tags.push({ label: "", text: picture })
+    channels = more.lookup("audioChannels")
+    if channels <> invalid
+        layouts = { "1": "Mono", "2": "Stereo", "6": "5.1", "8": "7.1" }
+        sound = layouts.lookup(channels.toStr())
+        if sound <> invalid then tags.push({ label: "", text: sound })
+    end if
+    captions = more.lookup("hasSubtitles")
+    if captions <> invalid
+        if captions then tags.push({ label: "", text: "CC" })
+    end if
+    critic = more.lookup("criticRating")
+    if critic <> invalid then tags.push({ label: "Critics", text: critic.toStr() + "%" })
+    audience = more.lookup("communityRating")
+    if audience <> invalid
+        tenths = Int(audience * 10 + 0.5)
+        tags.push({ label: "Audience", text: (tenths \ 10).toStr() + "." + (tenths mod 10).toStr() })
+    end if
+    return tags
+end function
+
+' Fire's resolutionOf: by either side, so a letterboxed film keeps its class; "" when the server gave no size.
+function GuideResolutionTag(width as dynamic, height as dynamic) as string
+    w = 0
+    if width <> invalid then w = width
+    h = 0
+    if height <> invalid then h = height
+    if w = 0 and h = 0 then return ""
+    if w >= 3000 or h >= 2000 then return "4K"
+    if w >= 1200 or h >= 700 then return "HD"
+    return "SD"
+end function
+
 ' The display title: the series name for an episode of a known series, else the item's own title.
 function GuideDisplayTitle(info as object) as string
     if info.kind = "episode"

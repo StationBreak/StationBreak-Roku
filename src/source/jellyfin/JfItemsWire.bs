@@ -1245,7 +1245,7 @@ function JfDetailsTrim(text as string) as string
 end function
 
 ' The answer to GET Items/{id} (JfReqItemDetails): { ok: true, value: { overview (text or invalid), year (a whole number 1 to 9999 or invalid), genres (a list of text, maybe
-' empty), runtimeMinutes (a whole number of minutes, 1 or more, or invalid) } }. `asked` is the id that was asked for: an answer about another id is NotJellyfin (the panel
+' empty), runtimeMinutes (a whole number of minutes, 1 or more, or invalid), criticRating (0 to 100, whole, or invalid), communityRating (0 to 10, or invalid) and what JfDetailsMedia reads } }. `asked` is the id that was asked for: an answer about another id is NotJellyfin (the panel
 ' would show another item's text). A 401 is SessionExpired (the call is token-bearing). The text is untrusted and cleaned (see above); an odd field drops only itself.
 function JfParseItemDetails(response as dynamic, asked as dynamic) as object
     id = JfIdOf(asked)
@@ -1278,6 +1278,52 @@ function JfParseItemDetails(response as dynamic, asked as dynamic) as object
         ' Checked as a Double before it is an Integer: a tick count near the 64-bit limit must not overflow (more than 100000 minutes is no runtime).
         minutes = JfAsWhole(JfFloorDivD(ms, 60000#), 1, 100000)
     end if
-    return JfOk({ overview: JfDetailsOverview(JfMember(root, "Overview")), year: year, genres: JfDetailsGenres(JfMember(root, "Genres")), runtimeMinutes: minutes })
+    value = JfDetailsMedia(JfMember(root, "MediaStreams"))
+    value.append({ overview: JfDetailsOverview(JfMember(root, "Overview")), year: year, genres: JfDetailsGenres(JfMember(root, "Genres")), runtimeMinutes: minutes })
+    critic = JfDetailsScore(JfMember(root, "CriticRating"), 100)
+    value.criticRating = invalid
+    if critic <> invalid then value.criticRating = Int(critic + 0.5)
+    value.communityRating = JfDetailsScore(JfMember(root, "CommunityRating"), 10)
+    return JfOk(value)
+end function
+
+' A score from 0 to `high`, else invalid (Fire's ItemDetailsMapper.number).
+function JfDetailsScore(v as dynamic, high as integer) as dynamic
+    t = type(v)
+    if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+        return invalid
+    end if
+    if v >= 0 and v <= high then return v
+    return invalid
+end function
+
+' The panel's picture and sound facts (Fire's ItemDetailsMapper.media): the first picture's size, the channels of the audio the player would pick (the one marked default, else the first) and whether
+' there is any subtitle track. { videoWidth, videoHeight, audioChannels (each a whole number or invalid), hasSubtitles }. An odd entry is skipped.
+function JfDetailsMedia(raw as dynamic) as object
+    out = { videoWidth: invalid, videoHeight: invalid, audioChannels: invalid, hasSubtitles: false }
+    if type(raw) <> "roArray" or raw.count() > JfMaxStreams() then return out
+    video = invalid
+    audio = invalid
+    defaultFound = false
+    for each entry in raw
+        if type(entry) = "roAssociativeArray"
+            kind = JfMember(entry, "Type")
+            if JfIsText(kind)
+                if LCase(kind) = "video" and video = invalid then video = entry
+                if LCase(kind) = "audio" and not defaultFound
+                    marked = JfIsTrue(JfMember(entry, "IsDefault"))
+                    if marked or audio = invalid then audio = entry
+                    defaultFound = marked
+                end if
+                if LCase(kind) = "subtitle" then out.hasSubtitles = true
+            end if
+        end if
+    end for
+    if video <> invalid
+        out.videoWidth = JfAsWhole(JfMember(video, "Width"), 1, 100000)
+        out.videoHeight = JfAsWhole(JfMember(video, "Height"), 1, 100000)
+    end if
+    if audio <> invalid then out.audioChannels = JfAsWhole(JfMember(audio, "Channels"), 1, 64)
+    return out
 end function
 

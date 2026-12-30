@@ -294,7 +294,7 @@ function JfReqItemDetails(userId as dynamic, itemId as dynamic) as object
     if user = invalid or id = invalid
         return JfFail("Unknown")
     end if
-    return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", "Overview,Genres"]], invalid, "authHeader", invalid))
+    return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", "Overview,Genres,MediaStreams"]], invalid, "authHeader", invalid))
 end function
 
 ' GET Items: one page of the BoxSets the account can see, anywhere (a collection is under no library). Only the id and name are read.
