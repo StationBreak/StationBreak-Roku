@@ -22,6 +22,9 @@
         <field id="returning" type="boolean" value="false" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
         <field id="action" type="assocarray" />
+        <!-- out: the programme the focus has rested on, for the scene to ask the server about (Fire's GuideViewModel.restOn); in: what it said, { itemId, more }. -->
+        <field id="restedItem" type="string" alwaysNotify="true" />
+        <field id="panelMore" type="assocarray" onChange="onPanelMore" />
         <field id="syncLine" type="string" value="" onChange="onSyncLine" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
@@ -94,6 +97,9 @@
             <Rectangle id="tag0Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
             <Rectangle id="tag0Left" width="2" height="32" color="0xCFCBC2FF" />
             <Rectangle id="tag0Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag0Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
             <Label id="tag0Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
             </Label>
@@ -103,7 +109,58 @@
             <Rectangle id="tag1Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
             <Rectangle id="tag1Left" width="2" height="32" color="0xCFCBC2FF" />
             <Rectangle id="tag1Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag1Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
             <Label id="tag1Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+        </Group>
+        <Group id="tag2" translation="[96, 260]" visible="false">
+            <Rectangle id="tag2Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag2Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag2Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag2Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag2Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+            <Label id="tag2Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+        </Group>
+        <Group id="tag3" translation="[96, 260]" visible="false">
+            <Rectangle id="tag3Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag3Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag3Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag3Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag3Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+            <Label id="tag3Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+        </Group>
+        <Group id="tag4" translation="[96, 260]" visible="false">
+            <Rectangle id="tag4Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag4Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag4Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag4Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag4Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+            <Label id="tag4Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+        </Group>
+        <Group id="tag5" translation="[96, 260]" visible="false">
+            <Rectangle id="tag5Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag5Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag5Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag5Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag5Score" translation="[10, 0]" height="32" vertAlign="center" color="0xB3AB9DFF" visible="false">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+            <Label id="tag5Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
             </Label>
         </Group>

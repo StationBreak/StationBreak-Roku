@@ -15,7 +15,7 @@ function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", bugWord: "text", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
-        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", tag0Text: "text", tag0Top: "keyStroke", tag0Bottom: "keyStroke", tag0Left: "keyStroke", tag0Right: "keyStroke", tag1Text: "text", tag1Top: "keyStroke", tag1Bottom: "keyStroke", tag1Left: "keyStroke", tag1Right: "keyStroke", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
+        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", tag0Score: "secondary", tag0Text: "text", tag0Top: "keyStroke", tag0Bottom: "keyStroke", tag0Left: "keyStroke", tag0Right: "keyStroke", tag1Score: "secondary", tag1Text: "text", tag1Top: "keyStroke", tag1Bottom: "keyStroke", tag1Left: "keyStroke", tag1Right: "keyStroke", tag2Score: "secondary", tag2Text: "text", tag2Top: "keyStroke", tag2Bottom: "keyStroke", tag2Left: "keyStroke", tag2Right: "keyStroke", tag3Score: "secondary", tag3Text: "text", tag3Top: "keyStroke", tag3Bottom: "keyStroke", tag3Left: "keyStroke", tag3Right: "keyStroke", tag4Score: "secondary", tag4Text: "text", tag4Top: "keyStroke", tag4Bottom: "keyStroke", tag4Left: "keyStroke", tag4Right: "keyStroke", tag5Score: "secondary", tag5Text: "text", tag5Top: "keyStroke", tag5Bottom: "keyStroke", tag5Left: "keyStroke", tag5Right: "keyStroke", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", holdsHours: "secondary", holdsList: "text", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
@@ -25,22 +25,33 @@ function GuideOverlayColours() as object
     }
 end function
 
-' Fire's tag row (PanelTagRow.kt): each text in a flat outline sized to it, 5 dp apart. A cell has one tag at most, the box two.
+' Fire's tag row (PanelTagRow.kt): each tag in a flat outline sized to it, 5 dp apart, as many as fit the panel's width, in order, the rest left out whole. A tag is { label, text }; a score's label is drawn quieter before it.
 sub placeTags(tags as object, y as integer)
     x = 96
-    for i = 0 to 1
-        group = m.top.findNode("tag" + i.toStr())
-        group.visible = i < tags.count()
-        if group.visible
-            id = "tag" + i.toStr()
+    full = false
+    for i = 0 to 5
+        id = "tag" + i.toStr()
+        group = m.top.findNode(id)
+        group.visible = false
+        if i < tags.count() and not full
+            score = m.top.findNode(id + "Score")
+            score.visible = tags[i].label <> ""
+            score.text = tags[i].label
             text = m.top.findNode(id + "Text")
-            text.text = tags[i]
-            width = Int(text.boundingRect().width) + 20
-            group.translation = [x, y]
-            m.top.findNode(id + "Top").width = width
-            m.top.findNode(id + "Bottom").width = width
-            m.top.findNode(id + "Right").translation = [width - 2, 0]
-            x = x + width + 10
+            text.text = tags[i].text
+            inner = 10
+            if score.visible then inner = inner + Int(score.boundingRect().width) + 8
+            width = inner + Int(text.boundingRect().width) + 10
+            full = x + width > 1136
+            if not full
+                text.translation = [inner, 0]
+                group.visible = true
+                group.translation = [x, y]
+                m.top.findNode(id + "Top").width = width
+                m.top.findNode(id + "Bottom").width = width
+                m.top.findNode(id + "Right").translation = [width - 2, 0]
+                x = x + width + 10
+            end if
         end if
     end for
 end sub
@@ -78,6 +89,8 @@ sub init()
     m.restTimer.observeField("fire", "onRested")
     m.rest = { rested: invalid, pending: invalid }
     m.restOverview = ""
+    m.askedItem = ""
+    m.panelDetails = invalid
     m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
@@ -538,43 +551,8 @@ sub render()
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
     ' Fire's panel: NOW for a cell on air, the progress bar and the start / minutes left / end row for a programme on now (GuideDetailsFor decides; nothing here).
-    meta = details.lookup("meta")
-    if meta = invalid then meta = ""
-    rating = details.lookup("rating")
-    if rating = invalid then rating = ""
-    rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow, rating <> "")
-    ' A programme shows its rating above the progress bar; the channel box shows its tags where its time line was.
-    tags = details.lookup("boxTags")
-    if tags = invalid then tags = []
-    tagY = rows.top + 4
-    if rating <> ""
-        tags = [rating]
-        tagY = rows.tagY
-    end if
-    placeTags(tags, tagY)
-    m.detailMeta.text = meta
-    m.nowLabel.text = ""
-    metaX = 96
-    if details.onNow
-        m.nowLabel.text = "NOW"
-        metaX = 200
-    end if
-    m.nowLabel.translation = [96, rows.metaY]
-    m.detailMeta.translation = [metaX, rows.metaY]
-    m.progressTrack.translation = [96, rows.top]
-    m.progressFill.translation = [96, rows.top]
-    m.detailTime.translation = [96, rows.top + 4]
-    m.timeStart.translation = [96, rows.top + 4]
-    m.timeLeft.translation = [460, rows.top + 4]
-    m.timeEnd.translation = [840, rows.top + 4]
-    m.detailOverview.translation = [96, rows.top + 58]
-    m.progressTrack.visible = GuideHasProgress(details.progress)
-    m.progressFill.visible = GuideHasProgress(details.progress)
-    m.progressFill.width = GuideProgressWidth(details.progress, 1040)
-    m.timeStart.text = details.timeStart
-    m.timeLeft.text = details.timeLeft
-    m.timeEnd.text = details.timeEnd
-    showOverview(state, details.overview)
+    m.panelDetails = details
+    drawPanel()
     m.menuScrim.visible = state.onMenu
     m.menuSheet.visible = state.onMenu
     m.menuEdge.visible = state.onMenu
@@ -945,11 +923,66 @@ sub showBandFlag(band as dynamic)
     m.bandTimer.control = "start"
 end sub
 
+' The programme panel's rows and tags, under its title. Drawn by render, and again when the server answers about the rested programme.
+sub drawPanel()
+    details = m.panelDetails
+    state = m.state
+    meta = details.lookup("meta")
+    if meta = invalid then meta = ""
+    rating = details.lookup("rating")
+    if rating = invalid then rating = ""
+    ' A programme's tags go above the progress bar; the channel box shows its own where its time line was.
+    more = invalid
+    answer = m.top.panelMore
+    if answer <> invalid
+        if GuideStrEq(answer.lookup("itemId"), details.lookup("itemId")) then more = answer.lookup("more")
+    end if
+    tags = GuidePanelTags(rating, more)
+    rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow, tags.count() > 0)
+    tagY = rows.tagY
+    words = details.lookup("boxTags")
+    if words <> invalid
+        if words.count() > 0
+            tags = []
+            for each word in words
+                tags.push({ label: "", text: word })
+            end for
+            tagY = rows.top + 4
+        end if
+    end if
+    placeTags(tags, tagY)
+    m.detailMeta.text = meta
+    m.nowLabel.text = ""
+    metaX = 96
+    if details.onNow
+        m.nowLabel.text = "NOW"
+        metaX = 200
+    end if
+    m.nowLabel.translation = [96, rows.metaY]
+    m.detailMeta.translation = [metaX, rows.metaY]
+    m.progressTrack.translation = [96, rows.top]
+    m.progressFill.translation = [96, rows.top]
+    m.detailTime.translation = [96, rows.top + 4]
+    m.timeStart.translation = [96, rows.top + 4]
+    m.timeLeft.translation = [460, rows.top + 4]
+    m.timeEnd.translation = [840, rows.top + 4]
+    m.detailOverview.translation = [96, rows.top + 58]
+    m.progressTrack.visible = GuideHasProgress(details.progress)
+    m.progressFill.visible = GuideHasProgress(details.progress)
+    m.progressFill.width = GuideProgressWidth(details.progress, 1040)
+    m.timeStart.text = details.timeStart
+    m.timeLeft.text = details.timeLeft
+    m.timeEnd.text = details.timeEnd
+    showOverview(state, details.overview)
+end sub
+
 ' The description waits until the focus rests on a programme: a held key moves too fast to read one. The channel box does not wait.
 sub showOverview(state as object, overview as string)
     cell = invalid
     if not GuideIsOnChannel(state) and not m.firstVisitNote then cell = state.focus
     m.rest = GuideRestOn(m.rest, cell)
+    ' A focus on the way to another cell, or off the programmes, asks again when it next rests.
+    if not m.rest.show then m.askedItem = ""
     m.restOverview = overview
     if m.rest.timer <> "" then m.restTimer.control = "stop"
     if m.rest.timer = "start" then m.restTimer.control = "start"
@@ -961,6 +994,21 @@ sub onRested()
     if m.state = invalid then return
     m.rest = { rested: m.rest.pending, pending: invalid }
     m.detailOverview.text = m.restOverview
+    askAboutRested()
+end sub
+
+' Asks the scene once for the programme the focus rests on (never the channel box or the first visit's note).
+sub askAboutRested()
+    if GuideIsOnChannel(m.state) or m.firstVisitNote or m.panelDetails = invalid then return
+    id = m.panelDetails.lookup("itemId")
+    if id = invalid then return
+    if id = "" or id = m.askedItem then return
+    m.askedItem = id
+    m.top.restedItem = id
+end sub
+
+sub onPanelMore()
+    if m.state <> invalid and m.panelDetails <> invalid then drawPanel()
 end sub
 
 sub onBandMeasure()

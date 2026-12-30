@@ -69,6 +69,8 @@ sub init()
     m.infoRightHeld = false
     m.backHeld = false
     m.detailsTask = invalid
+    m.guideDetailsTask = invalid
+    m.guideItemId = ""
     m.detailsCache = {}
     m.infoItemId = invalid
     m.guide = m.top.findNode("guide")
@@ -141,6 +143,7 @@ sub init()
     standInInit()
     newAttempt()
     m.guide.observeField("action", "onGuideAction")
+    m.guide.observeField("restedItem", "onGuideRested")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
     m.guideClockTimer = m.top.findNode("guideClockTimer")
@@ -508,6 +511,9 @@ end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
 sub dropLineup()
+    ' A late answer about the guide's rested programme is the old lineup's: never cached or drawn.
+    stopGuideDetails()
+    m.guide.panelMore = {}
     m.lineupFull = invalid
     m.modelFull = invalid
     standInClear()
@@ -3453,6 +3459,52 @@ sub onDetailsResult(event as object)
     end if
     m.detailsCache = outcome.cache
     m.infoPanel.more = outcome.more
+end sub
+
+' The guide's focus rests on a programme (Fire's GuideViewModel.restOn): what the server says about it is handed to the panel, from the same small cache as the info panel's, else ONE ItemDetailsTask. A move on drops it.
+sub onGuideRested()
+    stopGuideDetails()
+    id = m.guide.restedItem
+    m.guideItemId = id
+    if not m.guideOpen or id = "" or m.mode <> "session"
+        return
+    end if
+    cached = m.detailsCache.lookup(id)
+    if type(cached) = "roAssociativeArray"
+        m.guide.panelMore = { itemId: id, more: cached }
+        return
+    end if
+    if activeSession() = invalid
+        return
+    end if
+    task = CreateObject("roSGNode", "ItemDetailsTask")
+    task.itemId = id
+    task.observeField("result", "onGuideDetails")
+    m.guideDetailsTask = task
+    task.control = "RUN"
+end sub
+
+sub stopGuideDetails()
+    if m.guideDetailsTask <> invalid
+        m.guideDetailsTask.unobserveField("result")
+        m.guideDetailsTask.cancel = true
+        m.guideDetailsTask.control = "STOP"
+        m.guideDetailsTask = invalid
+    end if
+end sub
+
+sub onGuideDetails(event as object)
+    if m.guideDetailsTask = invalid or not event.getRoSGNode().isSameNode(m.guideDetailsTask)
+        return
+    end if
+    result = event.getData()
+    stopGuideDetails()
+    outcome = InfoPanelDetailsOutcome(m.guideOpen, m.guideItemId, result, m.detailsCache)
+    if not outcome.apply
+        return
+    end if
+    m.detailsCache = outcome.cache
+    m.guide.panelMore = { itemId: m.guideItemId, more: outcome.more }
 end sub
 
 sub showTransport()

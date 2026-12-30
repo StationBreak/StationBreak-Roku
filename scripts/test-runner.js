@@ -9186,7 +9186,7 @@ section("6q component script closure", () => {
       return (
         part.length > 1000 &&
         !/\bprint\b|JfDebug|\.log\b/i.test(part) &&
-        /\[\["userId", user\], \["fields", "Overview,Genres"\]\], invalid, "authHeader", invalid/.test(
+        /\[\["userId", user\], \["fields", "Overview,Genres,MediaStreams"\]\], invalid, "authHeader", invalid/.test(
           req,
         )
       );
@@ -9472,7 +9472,16 @@ section("6q component script closure", () => {
       const result = fn2("onDetailsResult");
       return (
         (scene.match(/CreateObject\("roSGNode", "ItemDetailsTask"\)/g) || [])
-          .length === 1 &&
+          .length === 2 &&
+        // the guide panel's own fetch: one at a time, dropped with the lineup, cached like the info panel's
+        /stopGuideDetails\(\)\s+id = m\.guide\.restedItem/.test(
+          fn2("onGuideRested"),
+        ) &&
+        /isSameNode\(m\.guideDetailsTask\)/.test(fn2("onGuideDetails")) &&
+        /InfoPanelDetailsOutcome\(m\.guideOpen, m\.guideItemId, result, m\.detailsCache\)/.test(
+          fn2("onGuideDetails"),
+        ) &&
+        /stopGuideDetails\(\)/.test(fn2("dropLineup")) &&
         /stopDetails\(\)\s+m\.infoItemId = invalid/.test(start) &&
         /activeSession\(\) = invalid\s+m\.infoPanel\.more = \{ loading: false \}\s+return/.test(
           start,
@@ -9876,7 +9885,7 @@ section("6q component script closure", () => {
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,
     ) &&
-      /rows = GuidePanelRows\(details\.subtitle <> "", meta <> "", details\.onNow, rating <> ""\)\s+[\s\S]*?placeTags\(tags, tagY\)\s+m\.detailMeta\.text = meta\s+m\.nowLabel\.text = ""\s+metaX = 96\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+metaX = 200\s+end if/.test(
+      /rows = GuidePanelRows\(details\.subtitle <> "", meta <> "", details\.onNow, tags\.count\(\) > 0\)\s+[\s\S]*?placeTags\(tags, tagY\)\s+m\.detailMeta\.text = meta\s+m\.nowLabel\.text = ""\s+metaX = 96\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+metaX = 200\s+end if/.test(
         panelCode,
       ) &&
       /m\.progressTrack\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.width = GuideProgressWidth\(details\.progress, 1040\)/.test(

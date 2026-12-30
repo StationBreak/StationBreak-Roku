@@ -695,6 +695,17 @@ sub main()
 
     channelBox = GuideChannelBoxFor(boxModel, toColumn.state.focus, boxNow, -300)
     check("box: CHANNEL n and the name", channelBox.channelLine = "CHANNEL 5" and channelBox.title = "Synthetic ca")
+    ' The panel's tags, Fire's panelTagsOf: order, sizes by either side, the named sound layouts, and the two scores.
+    bare = GuidePanelTags("PG", invalid)
+    full = GuidePanelTags("PG", { videoWidth: 1920, videoHeight: 800, audioChannels: 6, hasSubtitles: true, criticRating: 85, communityRating: 7.45 })
+    words = []
+    for each tag in full
+        words.push(tag.label + "|" + tag.text)
+    end for
+    check("panel tags: the rating alone until the server answers", bare.count() = 1 and bare[0].text = "PG" and GuidePanelTags("", invalid).count() = 0)
+    check("panel tags: rating, picture, sound, CC, critics, audience", words.join(",") = "|PG,|HD,|5.1,|CC,Critics|85%,Audience|7.5")
+    check("panel tags: a size class by either side", GuideResolutionTag(3840, 1600) = "4K" and GuideResolutionTag(1440, 1080) = "HD" and GuideResolutionTag(720, 480) = "SD" and GuideResolutionTag(invalid, invalid) = "")
+    check("panel tags: an unnamed channel count and no subtitles draw nothing", GuidePanelTags("", { audioChannels: 3, hasSubtitles: false }).count() = 0)
     check("box: the tag line and the tags", channelBox.subtitle = "Synthetic cartoons, all morning." and channelBox.timeLine = "" and channelBox.boxTags.count() = 2 and channelBox.boxTags[0] = "TOTS " + Chr(183) + " UP TO G" and channelBox.boxTags[1] = "BUILT-IN")
     check("box: On now / Next", channelBox.overview = GuideOnNowText(lineA))
     plainBox = GuideChannelBoxFor(boxModel, GuideFocusOf("cb", base + minutes(600), boxNow, boxModel.originMs), boxNow, -300)
