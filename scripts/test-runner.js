@@ -6960,6 +6960,8 @@ const logNumberReviewed = {
   phaseMs: "the milliseconds one scene load phase took, a duration only",
   handoffMs: "the milliseconds the snapshot hand-off took, a duration only",
   lineupMs: "the milliseconds from a lineup request to its result, a duration",
+  filesThere: "which kept cache files exist, a sum of bits (KeptFilesThere)",
+  fileBytes: "the size of the kept library file, a byte count only",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
