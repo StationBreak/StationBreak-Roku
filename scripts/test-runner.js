@@ -5783,7 +5783,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 474);
+  runUiTest("guide model", "guidemodel.test.brs", 477);
   // The scene and the guide overlay can't run headless: pin the two places `holds` passes through them.
   const scenePart = (name) =>
     fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
@@ -6005,6 +6005,16 @@ section("6w held key", () => {
       ) &&
       /if HeldKeySettled\(m\.held\) then emitTuned\(\)/.test(scene) &&
       /not m\.top\.isInFocusChain\(\)\s+endHold\(\)/.test(scene),
+  );
+  const guide = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.bs"),
+    "utf-8",
+  );
+  record(
+    "held key: a grid arrow holds in the guide, waits at the last row, and ends with the guide",
+    /if handled and gridArrow\(key\) then startHold\(key\)/.test(guide) &&
+      /not m\.heldAtEnd and GuideStepWraps\(/.test(guide) &&
+      /stopReset\(\)\s+endHold\(\)/.test(guide),
   );
 });
 
