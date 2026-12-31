@@ -5783,7 +5783,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 477);
+  runUiTest("guide model", "guidemodel.test.brs", 478);
   // The scene and the guide overlay can't run headless: pin the two places `holds` passes through them.
   const scenePart = (name) =>
     fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
@@ -6005,6 +6005,30 @@ section("6w held key", () => {
       ) &&
       /if HeldKeySettled\(m\.held\) then emitTuned\(\)/.test(scene) &&
       /not m\.top\.isInFocusChain\(\)\s+endHold\(\)/.test(scene),
+  );
+  runSetupBrs(
+    "held key in the guide",
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "GuideOverlay.brs"),
+        "utf-8",
+      );
+      const subs = ["gridArrow", "startHold", "onHeld", "endHold"].map(
+        (name) =>
+          source.match(
+            new RegExp(
+              `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+              "m",
+            ),
+          )[0],
+      );
+      return [
+        path.join(staging, "source", "ui", "HeldKey.brs"),
+        writeCut("heldguide.subs.brs", subs.join("\n") + "\n"),
+        path.join(root, "tests", "heldguide.test.brs"),
+      ];
+    },
+    (ran) => ran === 8,
   );
   const guide = fs.readFileSync(
     path.join(root, "src", "components", "GuideOverlay.bs"),
