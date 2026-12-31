@@ -152,10 +152,20 @@ function KeptDaysHold(kept as object, made as object, items as object, nowMs as 
     return { rows: kept.rows, stamp: stamp, live: live, successors: successors, admitted: admitted, items: items, nowMs: nowMs, untilMs: untilMs, changed: false }
 end function
 
+function KeptDayKey(hold as object, channelId as string, n as double) as string
+    return channelId + "|" + n.toStr() + "|" + hold.stamp
+end function
+
+' Whether day `n` of the channel, starting at `startMs`, is one KeptDayBlocks answers from what is kept, whatever was built.
+function KeptDayHas(hold as object, channelId as string, n as double, startMs as double) as boolean
+    if startMs >= hold.untilMs then return false
+    return KeptDayDecode(hold.rows.lookup(KeptDayKey(hold, channelId, n)), startMs) <> invalid
+end function
+
 ' The blocks `day` airs: the kept ones (repaired, and kept again when they changed), else the built ones, which are then kept.
 function KeptDayBlocks(hold as object, channelId as string, day as object) as object
     if day.startMs >= hold.untilMs then return day.blocks
-    key = channelId + "|" + day.n.toStr() + "|" + hold.stamp
+    key = KeptDayKey(hold, channelId, day.n)
     blocks = KeptDayDecode(hold.rows.lookup(key), day.startMs)
     if blocks = invalid
         hold.rows[key] = KeptDayEncode(day.blocks, day.startMs)

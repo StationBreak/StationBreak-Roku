@@ -740,6 +740,21 @@ sub testKeptLineup()
     for each entry in snapshot.items
         if entry.id <> gone then smaller.items.push(entry)
     end for
+    ' A relaunch: every day is kept, so none is laid out again, and what airs is the same.
+    kept.changed = false
+    relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
+    held = { rows: kept.rows, stamp: "", untilMs: nowMs + 86400000# }
+    channelId = first.value.channels[0].id
+    day = first.value.channels[0].days[0]
+    key = ""
+    for each row in kept.rows
+        if startsWith(row, channelId + "|") then key = row
+    end for
+    number = Val(key.split("|")[1])
+    check("kept lineup: a kept day is known before it is laid out", key <> "" and KeptDayHas(held, channelId, number, day.startMs))
+    check("kept lineup: a day past the hold is not", not KeptDayHas(held, channelId, number, held.untilMs))
+    check("kept lineup: a day never built is not", not KeptDayHas(held, channelId, number + 100#, day.startMs))
     kept.changed = false
     second = LineupFromSnapshot(smaller, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: the second build", second.ok)

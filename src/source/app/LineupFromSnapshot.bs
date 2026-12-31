@@ -137,13 +137,23 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
     pool = invalid
     n = epochFirst
     while n <= epochLast
-        built = SchedBuildDay(settings, dayItems, n, films, weights, keeps)
+        ' A day already kept airs its kept blocks, so it is not laid out again: the lay-out is most of a relaunch's lineup build (#278).
+        kept = false
+        if hold <> invalid then kept = KeptDayHas(hold, channelId, n, SchedEpochStart(settings, n))
+        if kept
+            built = SchedDayFrame(settings, dayItems, n, keeps)
+        else
+            built = SchedBuildDay(settings, dayItems, n, films, weights, keeps)
+        end if
         if not built.ok
             return built
         end if
         day = built.value
         if pool = invalid then pool = day.pool
-        if hold <> invalid then day.blocks = KeptDayBlocks(hold, channelId, day)
+        if hold <> invalid
+            day.n = n
+            day.blocks = KeptDayBlocks(hold, channelId, day)
+        end if
         days.push({
             n: n,
             startMs: day.startMs,
