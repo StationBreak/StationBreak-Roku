@@ -33,6 +33,11 @@ sub init()
     m.view = invalid
     m.slots = invalid
     m.observedTask = invalid
+    m.holdTimer = m.top.findNode("holdTimer")
+    m.holdTimer.observeField("fire", "onHeld")
+    m.held = HeldKeyNew()
+    ' A sent key whose view is not drawn yet: a held key sends no more until it is, so none queue up behind the release.
+    m.awaiting = false
     paint()
 end sub
 
@@ -41,6 +46,7 @@ end sub
 ' and a new or cleared task drops the old observer first.
 sub onTask()
     task = m.top.task
+    if task = invalid then endHold()
     if m.observedTask <> invalid
         if task <> invalid
             if m.observedTask.isSameNode(task)
@@ -62,6 +68,7 @@ sub onTask()
 end sub
 
 sub onView(event as object)
+    m.awaiting = false
     clock = CreateObject("roTimespan")
     render(event.getData())
     ' Debug builds: the milliseconds a view took to draw (fixed words and a number).
@@ -538,6 +545,10 @@ function newLabel(x as float, y as float, w as float, h as float, text as dynami
 end function
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    held = HeldKeyAction(m.held, key, press)
+    if held = "swallow" then return true
+    if held = "release" or held = "end" then endHold()
+    if held = "release" then return true
     if not press
         return false
     end if
@@ -556,7 +567,34 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if not ready and key <> "back"
         return true
     end if
-    m.seq = m.seq + 1
-    task.key = { key: key, seq: m.seq }
+    sendKey(key)
+    if key = "up" or key = "down"
+        m.held.key = key
+        m.holdTimer.duration = HeldKeyDelay()
+        m.holdTimer.control = "start"
+    end if
     return true
 end function
+
+sub sendKey(key as string)
+    m.seq = m.seq + 1
+    m.awaiting = true
+    m.top.task.key = { key: key, seq: m.seq }
+end sub
+
+sub onHeld()
+    ' A screen or a dialog that took the keys takes the release with them, so the hold ends here.
+    if m.held.key = "" or m.top.task = invalid or not m.top.isInFocusChain()
+        endHold()
+        return
+    end if
+    if not m.awaiting then sendKey(m.held.key)
+    m.holdTimer.duration = HeldKeyMoveEvery()
+    m.holdTimer.control = "start"
+end sub
+
+sub endHold()
+    m.holdTimer.control = "stop"
+    m.awaiting = false
+    HeldKeyEnd(m.held)
+end sub

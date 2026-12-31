@@ -16,6 +16,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelsOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsWindow.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/HeldKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandColors.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
@@ -46,5 +47,6 @@
         <Label id="hints" translation="[96, 972]" width="1728" height="54" color="0xB3AB9DFF" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
+        <Timer id="holdTimer" repeat="false" />
     </children>
 </component>
