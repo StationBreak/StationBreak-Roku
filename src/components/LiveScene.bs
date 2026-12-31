@@ -81,6 +81,8 @@ sub init()
     m.lineupAccount = invalid
     m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
+    m.holdTimer = m.top.findNode("holdTimer")
+    m.held = HeldKeyNew()
     m.tickTimer = m.top.findNode("tickTimer")
     m.refreshTimer = m.top.findNode("refreshTimer")
     m.syncNowTimer = m.top.findNode("syncNowTimer")
@@ -146,6 +148,7 @@ sub init()
     m.guide.observeField("action", "onGuideAction")
     m.guide.observeField("restedItem", "onGuideRested")
     m.settleTimer.observeField("fire", "onSettled")
+    m.holdTimer.observeField("fire", "onHeld")
     m.tickTimer.observeField("fire", "onTick")
     m.guideClockTimer = m.top.findNode("guideClockTimer")
     m.guideClockTimer.observeField("fire", "onGuideClockTimer")
@@ -1195,12 +1198,37 @@ sub flipTo(target as dynamic)
     ' Tune the channel the viewer stopped on, not each one passed (the reference's flipSettle).
     m.settleTimer.control = "stop"
     m.settleTimer.control = "start"
+    ' A settle held over from the last step no longer stands: this step has its own.
+    m.held.due = false
     ' The item on air here is asked about after a short quiet period, inside the settle window, so its answer is usually in before the picture starts.
     piWantOnAir(false)
 end sub
 
 sub onSettled()
-    emitTuned()
+    if HeldKeySettled(m.held) then emitTuned()
+end sub
+
+' Up or Down went down: it has stepped once, and steps again for as long as it stays down.
+sub startHold(key as string)
+    m.held.key = key
+    m.holdTimer.duration = HeldKeyDelay()
+    m.holdTimer.control = "start"
+end sub
+
+sub onHeld()
+    ' A screen or a dialog that took the keys takes the release with them, so the hold ends here.
+    if m.held.key = "" or m.guideOpen or m.channelsOpen or m.infoOpen or not m.top.isInFocusChain()
+        endHold()
+        return
+    end if
+    flip(m.held.key)
+    m.holdTimer.duration = HeldKeyFlipEvery()
+    m.holdTimer.control = "start"
+end sub
+
+sub endHold()
+    m.holdTimer.control = "stop"
+    if HeldKeyEnd(m.held) then emitTuned()
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- picture and card
@@ -2879,6 +2907,15 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
+    ' Any press ends a hold (its own release, or a press that shows one was lost), and so does the held key's release.
+    if m.held.key <> ""
+        if press
+            endHold()
+        else if key = m.held.key
+            endHold()
+            return true
+        end if
+    end if
     if cheerKey(press) then return true
     m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
     ' A Back this screen took acts once: its repeats and its release are consumed (Fire's BackKey.kt).
@@ -2941,11 +2978,9 @@ function handleKey(key as string, press as boolean) as boolean
         end if
         return false
     end if
-    if key = "up"
-        flip("up")
-        return true
-    else if key = "down"
-        flip("down")
+    if key = "up" or key = "down"
+        flip(key)
+        if m.channel <> invalid then startHold(key)
         return true
     else if key = "OK"
         ' Fire raises its actions banner over a playing picture only: a press during a tune changes nothing.
