@@ -32,6 +32,7 @@
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/FamilyPad.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/HeldKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/FamilyReset.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/FamilyLock.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FamilyLockStore.bs" />
@@ -77,6 +78,7 @@
         <Timer id="bandTimer" repeat="false" duration="0.06" />
         <!-- How long the focus rests on a programme before the panel describes it (Fire's DESCRIBE_AFTER_MS). -->
         <Timer id="restTimer" repeat="false" duration="0.15" />
+        <Timer id="holdTimer" repeat="false" />
         <Label id="clock" translation="[936, 54]" width="200" height="44" color="0xB3AB9DFF" horizAlign="right">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>

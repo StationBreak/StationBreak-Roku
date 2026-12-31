@@ -87,6 +87,10 @@ sub init()
     m.bandTimer.observeField("fire", "onBandMeasure")
     m.restTimer = m.top.findNode("restTimer")
     m.restTimer.observeField("fire", "onRested")
+    m.holdTimer = m.top.findNode("holdTimer")
+    m.holdTimer.observeField("fire", "onHeld")
+    m.held = HeldKeyNew()
+    m.heldAtEnd = false
     m.rest = { rested: invalid, pending: invalid }
     m.restOverview = ""
     m.askedItem = ""
@@ -276,6 +280,7 @@ sub onOpen()
     else
         m.top.visible = false
         stopReset()
+        endHold()
         m.restTimer.control = "stop"
         m.state = invalid
         m.firstVisitNote = false
@@ -288,9 +293,62 @@ sub emit(kind as string, channelId as dynamic)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    ' Any press ends a hold (its own release, or a press that shows one was lost), and so does the held key's release.
+    if m.held.key <> ""
+        if press
+            endHold()
+        else if key = m.held.key
+            endHold()
+            return true
+        end if
+    end if
     if not press
         return false
     end if
+    handled = onPress(key, press)
+    if handled and gridArrow(key) then startHold(key)
+    return handled
+end function
+
+' An arrow moving over the grid: not on the menu or a sheet, and not on the PIN pad.
+function gridArrow(key as string) as boolean
+    if key <> "up" and key <> "down" and key <> "left" and key <> "right" then return false
+    if m.state = invalid or m.pad <> invalid then return false
+    return not m.state.onMenu and not GuideUserGuideShown(m.state)
+end function
+
+sub startHold(key as string)
+    m.held.key = key
+    m.heldAtEnd = false
+    m.holdTimer.duration = HeldKeyDelay()
+    m.holdTimer.control = "start"
+end sub
+
+sub onHeld()
+    ' A screen or a dialog that took the keys takes the release with them, so the hold ends here.
+    key = m.held.key
+    if not gridArrow(key) or not m.top.isInFocusChain()
+        endHold()
+        return
+    end if
+    ' Held Up or Down waits at the last row before going round (Fire: GuideWrap.kt WrapHold).
+    if not m.heldAtEnd and GuideStepWraps(shownModel(), m.state.focus, key, currentNowMs())
+        m.heldAtEnd = true
+        m.holdTimer.duration = HeldKeyDelay()
+    else
+        m.heldAtEnd = false
+        onPress(key, true)
+        m.holdTimer.duration = HeldKeyMoveEvery()
+    end if
+    m.holdTimer.control = "start"
+end sub
+
+sub endHold()
+    m.holdTimer.control = "stop"
+    HeldKeyEnd(m.held)
+end sub
+
+function onPress(key as string, press as boolean) as boolean
     if m.state = invalid or m.top.model = invalid
         return false
     end if

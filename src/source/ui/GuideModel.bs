@@ -846,6 +846,17 @@ function GuideMove(model as object, focus as object, direction as string, nowMs 
     return focus
 end function
 
+' Whether the next Up or Down from focus goes round the end of the rows.
+function GuideStepWraps(model as object, focus as object, direction as string, nowMs as double) as boolean
+    if focus = invalid or (direction <> "up" and direction <> "down") then return false
+    from = GuideIndexOf(model, focus)
+    if from = invalid then return false
+    landed = GuideIndexOf(model, GuideMove(model, focus, direction, nowMs))
+    if landed = invalid then return false
+    if direction = "down" then return landed.row < from.row
+    return landed.row > from.row
+end function
+
 ' GuideCellNear, except that a narrow break is not a stop: the cell after it, else the one before it (it ends the row), else it after
 ' all (the reference's moveVertically).
 function GuideStopNear(model as object, cells as object, anchor as double) as object
