@@ -96,6 +96,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FirstSyncStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FirstVisitStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/LastChannelStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PausedPlace.bs" />

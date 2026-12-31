@@ -421,7 +421,10 @@ sub onLineup(event as object)
     ' Keep the channel the viewer is on across a rebuild; first time, Fire's choice (FirstChannel).
     previous = m.channel
     if previous = invalid
-        m.channel = FirstChannel(m.order)
+        saved = invalid
+        account = placeAccount()
+        if account <> invalid then saved = LastChannelStoreLoad(account.serverId, account.userId)
+        m.channel = SittingChannel(m.order, m.lineup, saved)
     else
         m.channel = m.order[0]
     end if
@@ -1074,6 +1077,9 @@ sub emitTuned()
     end if
     ' The channel the viewer settled on is the "last channel" of the next one (Left while live).
     m.lastChannel = LastChannelTuned(m.lastChannel, m.channel.id)
+    ' And the one the next launch starts on.
+    account = placeAccount()
+    if account <> invalid then LastChannelStoreSave(account.serverId, account.userId, m.channel.number, m.channel.id)
     ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
     m.driftMs = 0#
     m.driftChannelId = invalid
