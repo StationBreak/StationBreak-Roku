@@ -55,6 +55,15 @@ function SyncRefreshTick(intervalMs as dynamic, mode as dynamic, loadState as dy
     return "start"
 end function
 
+' Whether a refresh read the same library as the one on air (the content fingerprints SnapshotTask puts on a snapshot): then nothing is rebuilt (#259).
+' Without both fingerprints it cannot be told, so it is not the same.
+function SyncRefreshSame(aired as dynamic, read as dynamic) as boolean
+    if (type(aired) <> "String" and type(aired) <> "roString") or (type(read) <> "String" and type(read) <> "roString")
+        return false
+    end if
+    return aired <> "" and aired = read
+end function
+
 ' What to do with a refresh's gated answer: "apply" (a snapshot within SyncRefreshMaxItems(): TRY it, see SyncRefreshTrialVerdict), "signOut" (the server refused the session: sign out exactly as a foreground load does) or "keep" (anything else, a failed walk
 ' included: the old snapshot and the lineup stay as they are, nothing is shown, and the next tick is the retry). A success whose value is not a snapshot (no items list) is "keep".
 function SyncRefreshOutcome(result as dynamic) as string

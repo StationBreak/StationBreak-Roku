@@ -90,6 +90,7 @@ sub init()
     m.refreshItems = invalid
     m.refreshItemsBefore = invalid
     m.refreshAtOnce = false
+    m.airedDigest = invalid
     m.syncJoinedPending = false
     m.pendingSnapshot = invalid
     m.trialTask = invalid
@@ -295,6 +296,7 @@ sub startLineupTask()
         ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
         m.task.snapshot = {}
         m.task.snapshot = m.pendingSnapshot
+        m.airedDigest = m.pendingSnapshot.contentDigest
         m.task.cache = {}
         m.pendingSnapshot = invalid
         m.refreshItemsBefore = invalid
@@ -1034,7 +1036,7 @@ sub onSnapshotResult(event as object)
         return
     end if
     serverId = m.loadTask.serverId
-    served = m.loadTask.servedFromKept
+    stale = m.loadTask.servedFromKept and m.loadTask.keptStale
     phaseMs = JfDebugClockMs(m.phaseClock)
     JfDebugTrace("ms:scene:snapshot", invalid, phaseMs)
     stopLibraryTask()
@@ -1043,8 +1045,9 @@ sub onSnapshotResult(event as object)
         m.loadState = "choosing"
         showSyncScreen("choosing", invalid)
         m.refreshItems = result.value.items.count()
-        ' A library kept at the last launch (SnapshotTask: servedFromKept) may be old: once the lineup is on air the stay-current refresh runs at once instead of in six hours.
-        m.refreshAtOnce = served = true
+        ' An old kept library (SnapshotTask: keptStale) is read again as soon as the lineup is on air, instead of in six hours.
+        m.refreshAtOnce = stale
+        m.airedDigest = result.value.contentDigest
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
@@ -1670,6 +1673,12 @@ sub onRefreshResult(event as object)
     end if
     m.guide.noLibraries = m.librariesGone
     if outcome = "apply" and serverId = m.task.serverId
+        ' The same library as on air: nothing to try or rebuild (a rebuild costs about a minute on a stick, #259).
+        if SyncRefreshSame(m.airedDigest, result.value.contentDigest)
+            m.refreshDropSeen = invalid
+            finishSyncNow({ kind: "done", failure: "" })
+            return
+        end if
         ' ONE decision for the background refresh and the Update library alike (SyncNowApplyDecision): a big drop in the library (a rescan in progress) is held back until a second reading AGREES and is at least ten minutes after the first;
         ' an Update library whose answer is empty for a lineup that held items is suspect. "suspect" shows nothing for a background refresh and " ... Nothing changed." for an Update library.
         decision = SyncNowApplyDecision(SyncNowIsRunning(m.syncNow), result, m.refreshItems, m.refreshDropSeen, piNowMs())

@@ -2911,7 +2911,7 @@ section("4vc refresh task wiring", () => {
   record(
     "a background refresh reads over the kept library, restarts in full on a rewalk, and stamps the cache with when it began",
     absent.length === 0 &&
-      task.indexOf("startedMs = nowMs()") < task.indexOf("JfSnapshotBegin("),
+      task.indexOf("startedMs = wallNowMs()") < task.indexOf("JfSnapshotBegin("),
     absent.join("\n"),
   );
 });
@@ -4459,6 +4459,14 @@ section("7w instant resume", () => {
       resume.includes("rebuildModel(0#)") &&
       !/beginLibrary|startLibraryLoad|beginSnapshot/.test(resume),
     "resumeApp",
+  );
+  record(
+    "a fresh kept library is not walked at launch, and an unchanged refresh returns before any rebuild",
+    live.includes("m.refreshAtOnce = stale") &&
+      /if SyncRefreshSame\(m\.airedDigest, result\.value\.contentDigest\)[\s\S]*?return\s+end if[\s\S]*?startTrial\(/.test(
+        live,
+      ),
+    "LiveScene",
   );
 });
 
