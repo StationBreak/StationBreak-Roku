@@ -5957,9 +5957,14 @@ section("6v first channel", () => {
     (staging) => [
       path.join(staging, "source", "core", "Rating.brs"),
       path.join(staging, "source", "app", "FirstChannel.brs"),
+      path.join(staging, "source", "core", "CanonicalId.brs"),
+      path.join(staging, "source", "platform", "AccountKey.brs"),
+      path.join(staging, "source", "platform", "RegistryBudget.brs"),
+      path.join(staging, "source", "platform", "LastChannelStore.brs"),
+      path.join(staging, "source", "ui", "GuideModel.brs"),
       path.join(root, "tests", "firstchannel.test.brs"),
     ],
-    (ran) => ran === 4,
+    (ran) => ran === 13,
   );
 });
 

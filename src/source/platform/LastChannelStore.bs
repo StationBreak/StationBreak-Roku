@@ -1,0 +1,36 @@
+' The channel the viewer last tuned, kept across launches (Fire's FileLastChannelStore). ONE registry value in its own section: "<account stamp>|<number>|<channel id>" (AccountKey.bs), so it
+' is bounded and outside the account budget. As the first visit's flag, one slot: another account's tune takes it. No token, address, name or title is in it. Needs AccountKey.bs and
+' RegistryBudget.bs. The section and registry are arguments, so a stand-in stands for them in the headless test. Nothing here prints or logs.
+
+function LastChannelStoreSectionName() as string
+    return "stationbreak.lastchannel"
+end function
+
+' This account's { number, id }, or invalid for none, another account's, or a damaged value.
+function LastChannelStoreLoadIn(section as object, serverId as dynamic, userId as dynamic) as dynamic
+    stamp = AccountKey("lastchannel", serverId, userId)
+    if stamp = invalid then return invalid
+    parts = section.Read("channel").split("|")
+    if parts.count() <> 3 then return invalid
+    if parts[0] <> stamp or parts[2] = "" then return invalid
+    number = parts[1].toInt()
+    if number <= 0 then return invalid
+    return { number: number, id: parts[2] }
+end function
+
+' Writes only a changed value. False when nothing could be kept.
+function LastChannelStoreSaveIn(section as object, registry as dynamic, serverId as dynamic, userId as dynamic, number as integer, id as string) as boolean
+    stamp = AccountKey("lastchannel", serverId, userId)
+    if stamp = invalid or number <= 0 or id = "" or len(id) > 128 or Instr(1, id, "|") > 0 then return false
+    value = stamp + "|" + number.toStr() + "|" + id
+    if section.Read("channel") = value then return true
+    return RegistrySlotWriteIn(section, registry, "channel", value)
+end function
+
+function LastChannelStoreLoad(serverId as dynamic, userId as dynamic) as dynamic
+    return LastChannelStoreLoadIn(CreateObject("roRegistrySection", LastChannelStoreSectionName()), serverId, userId)
+end function
+
+function LastChannelStoreSave(serverId as dynamic, userId as dynamic, number as integer, id as string) as boolean
+    return LastChannelStoreSaveIn(CreateObject("roRegistrySection", LastChannelStoreSectionName()), CreateObject("roRegistry"), serverId, userId, number, id)
+end function
