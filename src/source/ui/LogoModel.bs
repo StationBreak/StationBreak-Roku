@@ -1,0 +1,20 @@
+' The guide panel's programme logo (PanelLogo): its address and its size. Pure.
+
+' The address of a programme's logo (`logo` from the details, or invalid), 64 px tall at most; "" for none. It carries no token: Jellyfin serves images openly.
+function GuideLogoUri(baseUrl as string, logo as dynamic) as string
+    if type(logo) <> "roAssociativeArray" then return ""
+    return baseUrl + "/Items/" + logo.owner + "/Images/Logo?tag=" + logo.tag + "&maxHeight=64"
+end function
+
+' Where a width x height logo sits in the title's 728 x 64 box (Fire's LogoTitle): shrunk to fit, never up, left and centred vertically. In Light it sits
+' on a dark plate with 12 px round it. { x, y, width, height, plateWidth, plateHeight }.
+function GuideLogoSize(width as integer, height as integer, plated as boolean) as object
+    pad = 0
+    if plated then pad = 12
+    scale = 1.0
+    if width * scale > 728 - 2 * pad then scale = (728 - 2 * pad) / width
+    if height * scale > 64 - 2 * pad then scale = (64 - 2 * pad) / height
+    w = Int(width * scale)
+    h = Int(height * scale)
+    return { x: pad, y: Int((64 - h) / 2), width: w, height: h, plateWidth: w + 2 * pad, plateHeight: h + 2 * pad }
+end function

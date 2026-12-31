@@ -4187,15 +4187,18 @@ section("4zl20 guide panel fetch", () => {
         );
       };
       const subs = [
-        ...cut("GuideOverlay.brs", ["askAboutRested"]),
+        ...cut("GuideOverlay.brs", ["askAboutRested", "onLogoReady"]),
+        ...cut("PanelLogo.brs", ["onSource", "onLoadStatus"]),
         ...cut("LiveScene.brs", [
           "onGuideRested",
           "stopGuideDetails",
           "onGuideDetails",
+          "sendGuideDetails",
         ]),
       ];
       return [
         path.join(staging, "source", "ui", "InfoPanel.brs"),
+        path.join(staging, "source", "ui", "LogoModel.brs"),
         writeCut(
           "guidefetch.subs.brs",
           subs
@@ -4208,7 +4211,7 @@ section("4zl20 guide panel fetch", () => {
         path.join(root, "tests", "guidefetch.test.brs"),
       ];
     },
-    (ran) => ran === 11,
+    (ran) => ran === 15,
   );
 });
 
@@ -5757,6 +5760,7 @@ function runUiTest(label, testFile, minimumChecks) {
         path.join(staging, "ChannelMarks.brs"),
         path.join(staging, "ChannelPlays.brs"),
         path.join(staging, "DemoLineup.brs"),
+        path.join(staging, "LogoModel.brs"),
         path.join(root, "tests", testFile),
       ],
       { cwd: root, encoding: "utf-8" },
@@ -9286,6 +9290,8 @@ section("6q component script closure", () => {
         .filter(
           (f) =>
             f !== "ChannelMark.bs" &&
+            // The server's own programme logo.
+            f !== "PanelLogo.bs" &&
             f !== "StanArt.bs" &&
             f !== "StanArtHost.bs" &&
             f !== "StanArtOpening.bs" &&

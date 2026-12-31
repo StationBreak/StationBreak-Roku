@@ -83,6 +83,8 @@
         <Label id="detailTitle" translation="[96, 104]" width="1040" color="0xF3EEE3FF">
             <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
         </Label>
+        <!-- The programme's logo, over the title once it has loaded. -->
+        <PanelLogo id="titleLogo" translation="[96, 104]" />
         <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" color="0xF3EEE3FF">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="26" />
         </Label>

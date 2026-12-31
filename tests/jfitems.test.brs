@@ -375,6 +375,10 @@ sub main()
     facts = JfParseItemDetails(resp("{`Id`:`" + did + "`,`CriticRating`:84.6,`CommunityRating`:11,`MediaStreams`:[{`Type`:`Video`,`Width`:1920,`Height`:800},{`Type`:`Audio`,`Channels`:2},{`Type`:`Audio`,`Channels`:6,`IsDefault`:true},7,{`Type`:`Subtitle`}]}"), did).value
     check("details: the picture's size, the default sound, captions and the scores in range", facts.videoWidth = 1920 and facts.videoHeight = 800 and facts.audioChannels = 6 and facts.hasSubtitles and facts.criticRating = 85 and facts.communityRating = invalid)
     check("details: a bare answer has nothing, and is still ok", bare.ok and bare.value.overview = invalid and bare.value.year = invalid and bare.value.genres.count() = 0 and bare.value.runtimeMinutes = invalid)
+    owned = JfParseItemDetails(resp("{`Id`:`" + did + "`,`ImageTags`:{`Logo`:`ab12`},`ParentLogoItemId`:`ffffffffffffffffffffffffffffffff`,`ParentLogoImageTag`:`cd34`}"), did).value.logo
+    parents = JfParseItemDetails(resp("{`Id`:`" + did + "`,`ParentLogoItemId`:`ffffffffffffffffffffffffffffffff`,`ParentLogoImageTag`:`cd34`}"), did).value.logo
+    check("details: the item's own logo wins over its parent's", owned.owner = did and owned.tag = "ab12" and parents.owner = "ffffffffffffffffffffffffffffffff" and parents.tag = "cd34")
+    check("details: a tag that could change the address is no logo", JfParseItemDetails(resp("{`Id`:`" + did + "`,`ImageTags`:{`Logo`:`a&api_key=1`}}"), did).value.logo = invalid)
     fails("details: another item's answer", JfParseItemDetails(resp("{`Id`:`ffffffffffffffffffffffffffffffff`,`Overview`:`x`}"), did), "NotJellyfin")
     fails("details: no id in the answer", JfParseItemDetails(resp("{`Overview`:`x`}"), did), "NotJellyfin")
     fails("details: an id that is not text", JfParseItemDetails(resp("{`Id`:5}"), did), "NotJellyfin")

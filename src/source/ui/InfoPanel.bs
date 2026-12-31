@@ -317,8 +317,8 @@ function InfoPanelDetailsOutcome(open as boolean, askedId as dynamic, result as 
     details = result.lookup("details")
     if result.lookup("kind") = "details" and type(details) = "roAssociativeArray"
         more = { loading: false }
-        ' What the info panel draws, and the guide panel's tags.
-        for each key in ["overview", "year", "genres", "runtimeMinutes", "videoWidth", "videoHeight", "audioChannels", "hasSubtitles", "criticRating", "communityRating"]
+        ' What the info panel draws, and the guide panel's tags and logo.
+        for each key in ["overview", "year", "genres", "runtimeMinutes", "videoWidth", "videoHeight", "audioChannels", "hasSubtitles", "criticRating", "communityRating", "logo"]
             more[key] = details.lookup(key)
         end for
         if cache.count() >= 16

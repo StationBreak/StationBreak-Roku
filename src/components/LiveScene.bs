@@ -3504,7 +3504,7 @@ sub onGuideRested()
     end if
     cached = m.detailsCache.lookup(id)
     if type(cached) = "roAssociativeArray"
-        m.guide.panelMore = { itemId: id, more: cached }
+        sendGuideDetails(id, cached)
         return
     end if
     if activeSession() = invalid
@@ -3537,7 +3537,14 @@ sub onGuideDetails(event as object)
         return
     end if
     m.detailsCache = outcome.cache
-    m.guide.panelMore = { itemId: m.guideItemId, more: outcome.more }
+    sendGuideDetails(m.guideItemId, outcome.more)
+end sub
+
+sub sendGuideDetails(id as string, more as object)
+    logo = ""
+    session = activeSession()
+    if session <> invalid then logo = GuideLogoUri(session.baseUrl, more.lookup("logo"))
+    m.guide.panelMore = { itemId: id, more: more, logo: logo }
 end sub
 
 sub showTransport()
