@@ -1,0 +1,29 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The registry slot for the cold-start record (app/KeptTune.bs, #259). The registry is the one store Roku keeps across every relaunch: 32 KB after compression for
+' the whole channel (developer.roku.com roRegistry). The record is a cache, so it takes only spare room: a write must leave twice the session's reserve free, else
+' the slot is emptied.
+
+function KeptTuneSectionName() as string
+    return "stationbreak.tune"
+end function
+
+function KeptTuneStoreSave(section as object, registry as object, text as dynamic) as boolean
+    space = RegistrySpace(registry)
+    if text <> invalid and space >= 0 and space + len(section.Read("tune")) >= len(text) + 2 * RegistryBudgetReserve()
+        if section.Write("tune", text) and section.Flush() then return true
+    end if
+    KeptTuneStoreClear(section)
+    return false
+end function
+
+sub KeptTuneStoreClear(section as object)
+    if section.Read("tune") = "" then return
+    section.Delete("tune")
+    section.Flush()
+end sub
+
+' The same on the channel's own section; on the render thread or a Task.
+sub KeptTuneClear()
+    KeptTuneStoreClear(CreateObject("roRegistrySection", KeptTuneSectionName()))
+end sub

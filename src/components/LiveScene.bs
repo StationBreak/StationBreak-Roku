@@ -91,6 +91,10 @@ sub init()
     m.refreshItemsBefore = invalid
     m.refreshAtOnce = false
     m.airedDigest = invalid
+    ' A cold start may tune from the registry record before the library is read (#259): once per run; keptTune while that record is what plays.
+    m.coldStart = true
+    m.keptTune = false
+    m.keptTuneSavedMs = invalid
     m.syncJoinedPending = false
     m.pendingSnapshot = invalid
     m.trialTask = invalid
@@ -362,6 +366,8 @@ sub onLineup(event as object)
         showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
+    wasKept = m.keptTune
+    m.keptTune = false
     ' Family Mode (#264) keeps the channels above its cap out of everything the viewer can reach.
     familyRecord = FamilyLockRead(CreateObject("roRegistrySection", FamilyLockSectionName()))
     ' Kept whole, so a change to the lock filters again without building the lineup again.
@@ -463,6 +469,15 @@ sub onLineup(event as object)
             m.channel = FamilyChannelAfter(m.order, previous)
         end if
     end if
+    ' The lineup that takes over from the kept tune retunes only when it has something else on now (and never pulls a paused picture to live).
+    if wasKept and not lost and not LiveTransportIsBehind(m.transport)
+        what = PlaybackWhatNow(m.channel, clockNowMs(), invalid)
+        if m.air = invalid
+            m.retune = true
+        else if what.itemId = invalid or what.itemId <> m.air.itemId
+            m.retune = true
+        end if
+    end if
     ' A new channel saved in the builder with "Save and watch" is tuned as soon as a lineup has it on air.
     stepped = WatchNewStep(m.watchNew, previous, m.order, m.lineup.channels)
     m.watchNew = stepped.watch
@@ -497,6 +512,7 @@ sub onLineup(event as object)
         m.placeJoined = invalid
     end if
     refreshPictureLabel()
+    if m.mode = "session" then saveKeptTune()
     if previous = invalid
         openFirstVisitGuide()
     end if
@@ -525,6 +541,7 @@ end sub
 sub dropLineup()
     ' A late answer about the guide's rested programme is the old lineup's: never cached or drawn.
     stopGuideDetails()
+    m.keptTune = false
     m.guide.panelMore = {}
     m.lineupFull = invalid
     m.modelFull = invalid
@@ -591,6 +608,9 @@ sub startLibraryLoad()
     m.syncWalked = m.firstSync
     m.failReason = ""
     showSyncScreen("starting", invalid)
+    ' Over the stand-by screen, which it replaces once the picture plays.
+    if m.coldStart then startKeptTune()
+    m.coldStart = false
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
     m.routeTask = task
@@ -672,6 +692,7 @@ end sub
 ' for the host (MainScene) to show the screen. The host reports a saved choice or a Retry back as libraryChoiceChanged, which restarts the load from the top (the store is read
 ' again, so the scene carries no choice). Only a plan that is actually shown gets here: a restart and the generic card never publish.
 sub showPicker()
+    if m.keptTune then dropLineup()
     event = LibraryRouteEvent(m.library.plan, m.library.value, LibraryModeFirst())
     if event = invalid
         showLoadFailedCard()
@@ -693,6 +714,7 @@ end sub
 
 ' The generic card for a load that did not finish: OK tries again.
 sub showLoadFailedCard()
+    if m.keptTune then dropLineup()
     ' A failure after the load was done (a Libraries peek, after a lineup, a refusal or an earlier failure) is not the first sync: no Stan (#366).
     if m.loadState <> "loading" and m.loadState <> "choosing" then m.syncWalked = false
     m.loadState = "failed"
@@ -719,7 +741,50 @@ end sub
 
 ' The loading screen for `phase` over the fetch's progress `counts` (SyncScreen.bs decides the words, the count and the bar; this only draws them). The bar never goes back (m.syncFloor); only the failed
 ' phase has something to press (Retry), and the scene's OK key retries too. The bar and count are drawn at the full picture's size: a load is never shown beside the guide.
+' Plays the channel the viewer left on from the registry record (app/KeptTune.bs) while the library is read behind it: the load's screens stay away, and the
+' lineup that arrives takes over (onLineup). A deep link at launch, or a record with nothing on the channel now, leaves the normal load.
+sub startKeptTune()
+    session = m.global.session
+    serverId = session.lookup("serverId")
+    userId = session.lookup("userId")
+    if m.firstSync or m.linkSeen or serverId = invalid or userId = invalid then return
+    stamp = CreateObject("roRegistrySection", FamilyLockSectionName()).Read("lock")
+    lineup = KeptTuneDecode(CreateObject("roRegistrySection", KeptTuneSectionName()).Read("tune"), serverId, userId, stamp)
+    if lineup = invalid then return
+    order = GuideFlipOrder(lineup)
+    channel = SittingChannel(order, lineup, LastChannelStoreLoad(serverId, userId))
+    if channel = invalid then return
+    if GuideWhatsOn(channel, clockNowMs()) = invalid then return
+    m.keptTune = true
+    m.lineup = lineup
+    m.order = order
+    m.channel = channel
+    m.lineupAccount = { serverId: serverId, userId: userId }
+    m.guide.playingChannelId = channel.id
+    launchPlace()
+    m.launchPlaceDone = true
+    showChannelCard()
+    emitTuned()
+    showBannerRow(false, m.placeJoined)
+    m.placeJoined = invalid
+end sub
+
+' Keeps the next few hours of the channels as shown, for the next cold start: at most every ten minutes (a registry write).
+sub saveKeptTune()
+    account = placeAccount()
+    if account = invalid or m.channel = invalid then return
+    nowMs = piNowMs()
+    if m.keptTuneSavedMs <> invalid
+        if nowMs - m.keptTuneSavedMs < 600000# then return
+    end if
+    m.keptTuneSavedMs = nowMs
+    stamp = CreateObject("roRegistrySection", FamilyLockSectionName()).Read("lock")
+    text = KeptTuneEncode(m.lineup, account.serverId, account.userId, stamp, m.channel.id, clockNowMs(), KeptTuneMaxChars())
+    KeptTuneStoreSave(CreateObject("roRegistrySection", KeptTuneSectionName()), CreateObject("roRegistry"), text)
+end sub
+
 sub showSyncScreen(phase as string, counts as dynamic)
+    if m.keptTune then return
     model = SyncScreenModel(phase, counts, m.syncFloor, m.firstSync)
     m.syncFloor = SyncScreenNextFloor(phase, model.fraction, m.syncFloor)
     ' A later launch waits behind Fire's "warming up" stand-by screen, not the first sync's card.
@@ -879,6 +944,7 @@ end sub
 ' The library choice was saved while the scene is loading or showing the lineup (the picker's save, later the Libraries screen): cancel the running tasks and load again
 ' from the top (LibraryRoute.bs: LibraryLoadOnChoiceChanged), so a snapshot never reflects an old choice.
 sub onLibraryChoiceChanged()
+    KeptTuneClear()
     if LibraryLoadOnChoiceChanged(m.mode, m.loadState) = "restart"
         beginLibrary()
     end if
@@ -2682,6 +2748,8 @@ end sub
 
 ' Family Mode's idle fallback: two hours with no key on the remote turns it back on. The system counts the keys, whichever screen had them.
 sub onFamilyTimer()
+    ' The kept tune has no guide model to filter; the lineup that replaces it reads the record itself.
+    if m.keptTune then return
     idle = CreateObject("roDeviceInfo").TimeSinceLastKeypress()
     if idle < FamilyIdleSeconds() then return
     section = CreateObject("roRegistrySection", FamilyLockSectionName())
@@ -2775,6 +2843,13 @@ sub resumeApp()
     m.offsetMinutes = clockOffsetMinutes()
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.tickTimer.control = "start"
+    if m.keptTune
+        ' Still on the registry record: its channel is tuned again while the load carries on.
+        showChannelCard()
+        emitTuned()
+        showBanner()
+        return
+    end if
     ' Anything not yet on air (sign-in, a first sync, a failure card) carries on as it was.
     if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid
         return

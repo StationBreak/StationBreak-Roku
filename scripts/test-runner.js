@@ -4471,6 +4471,22 @@ section("7w instant resume", () => {
   );
 });
 
+// 7x. The cold-start record in the registry (#259): app/KeptTune.bs and platform/KeptTuneStore.bs, over the stand-in lineup.
+jellyfinSection(
+  "7x kept tune",
+  "cold-start record",
+  [
+    "ui/GuideModel",
+    "ui/ChannelMarks",
+    "ui/DemoLineup",
+    "platform/RegistryBudget",
+    "app/KeptTune",
+    "platform/KeptTuneStore",
+  ],
+  "kepttune.test.brs",
+  14,
+);
+
 // 4zf. The event that ends the channel (main.bs): app/ExitRequest.bs, pure.
 jellyfinSection(
   "4zf exit request",
@@ -5753,7 +5769,9 @@ section("7s sign-in password gate", () => {
       scene,
       fs
         .readFileSync(scene, "utf-8")
-        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}"),
+        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}")
+        // No registry under brs: the slot's clear is tested in tests/kepttune.test.brs.
+        .replace("KeptTuneClear()", ""),
     );
     files.push(scene, path.join(root, "tests", "signinpassword.test.brs"));
     // SignedInScene's key handler alone, renamed so that it can sit beside SignInScene's.
@@ -10800,6 +10818,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zk kept library": 3,
   "7w instant resume": 1,
+  "7x kept tune": 1,
   "4zl stan screens": 1,
   "4zl16 font node": 1,
   "4zl17 task shells": 1,

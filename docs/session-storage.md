@@ -135,6 +135,16 @@ Fire keeps a paused place for 60 minutes after the screen stops (ADR-0021). On R
 - **Fail quiet and closed.** A non-canonical account, text that `PausedPlaceDecode` would refuse (checked at the caller's clock before anything is written), a registry that cannot be measured or cannot keep `RegistryBudgetReserve()` free after the write, a refused write or a refused flush (the previous value is put back) all answer false. `PausedPlaceStoreLoadIn` answers `invalid` for anything that is not exactly this account's place inside the 60 minute hold: a damaged slot, another owner, an over-long value, an expired or future-dated place. The hold uses the wall clock (a relaunch loses the monotonic one).
 - **Cleared** by `PausedPlaceStoreClear`: the slot is deleted and flushed, and it answers TRUE only when that is on disk. A registry that is not one, or a refused flush, answers false (the old place may still be on disk), and the caller must treat false as NOT cleared. Clearing an empty slot writes nothing and answers true. 6e-3 calls it on play and on sign-out, and at launch when a load answered invalid for a slot that is not empty; until then nothing writes the slot. The clock argument of save and load may be any number type and is refused (save false, load invalid) when it is not a number, so a missing clock cannot crash a cold start. A refused flush whose put-back write is also refused deletes the slot instead of leaving the new value in memory. Tests: `tests/registrybudget.test.brs` (`testPausedPlaceStore`, section 7n).
 
+## The cold-start record (#259)
+
+The system can remove `cachefs:/` (the kept library) between launches; only the registry stays. So that a cold start can still tune at once, the next few hours of the shown channels are kept in the registry (`src/source/app/KeptTune.bs`, `src/source/platform/KeptTuneStore.bs`).
+
+- **One value.** Section `stationbreak.tune`, key `tune`: at most `KeptTuneMaxChars()` (8,000) characters before compression. It holds the server and user IDs, the Family Mode record it was made under, channel numbers, ids, names and mark keys, and per programme its item ID, runtime and title. No token, address or account name.
+- **Budget.** A write must leave twice the session reserve (8,192 bytes) free; otherwise the slot is emptied. It is a cache: other stores come first.
+- **Reach.** Every channel for the longest of 6 h, 3 h, 1 h, 20 min or the current programme that fits, starting from the channel being watched; if even the current programmes do not all fit, the far channels are left out.
+- **Writes.** When a lineup arrives, at most every ten minutes. **Cleared** at sign-out and when the library choice changes. Ignored for another account or another Family Mode record.
+- **Use.** Once per run, at a cold start with no deep link: the last channel plays from the record (Back does not open the guide until the library has loaded), and the real lineup takes over when it arrives, retuning only if something else is on.
+
 ## The last channel
 
 - **One value, bounded.** Its own section `stationbreak.lastchannel`, one key `channel`: `<account stamp>|<number>|<channel id>`. One slot, as the first visit's flag: another account's tune takes it. Kept after sign-out, as Fire's. No token, address, name or title is in it.

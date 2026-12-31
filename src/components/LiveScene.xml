@@ -45,6 +45,8 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/source/app/WatchNew.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/FamilyLock.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/KeptTune.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/KeptTuneStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FamilyLockStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/PreviewGate.bs" />
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
