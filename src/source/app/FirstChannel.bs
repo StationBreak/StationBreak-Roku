@@ -25,6 +25,7 @@ end function
 ' Where a sitting lands (Fire's choose): the `saved` channel ({ number, id }, or invalid); else, when it has left the order, its neighbour by number; with none
 ' saved, FirstChannel. One held back by Family Mode gives the first allowed channel, no neighbour. `lineup` is the shown lineup. Needs GuideModel.bs.
 function SittingChannel(order as object, lineup as object, saved as dynamic) as dynamic
+    if order.count() = 0 then return invalid
     if saved = invalid then return FirstChannel(order)
     for each channel in order
         if channel.id = saved.id then return channel

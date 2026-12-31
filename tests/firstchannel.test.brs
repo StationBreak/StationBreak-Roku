@@ -29,16 +29,18 @@ function fakeSection() as object
         Delete: function(key as string) as boolean
             return m.values.delete(key)
         end function,
+        flushes: true,
         Flush: function() as boolean
-            return true
+            return m.flushes
         end function
     }
 end function
 
 function fakeRegistry() as object
     return {
+        space: 30000,
         GetSpaceAvailable: function() as integer
-            return 30000
+            return m.space
         end function
     }
 end function
@@ -69,6 +71,19 @@ sub main()
     check("store: the number and id come back", saved and kept.number = 40 and kept.id = "b")
     check("store: another account reads nothing", LastChannelStoreLoadIn(section, user, server) = invalid)
     check("store: an id that would break the value is refused", not LastChannelStoreSaveIn(section, registry, server, user, 40, "x|y"))
+
+    check("sitting: nothing to start on in an empty order", SittingChannel([], lineup, { number: 90, id: "locked" }) = invalid)
+    for each damaged in ["junk", section.values.channel + "|x", section.values.channel.replace("|40|", "|40x|"), section.values.channel.replace("|40|", "|0|")]
+        bad = fakeSection()
+        bad.values.channel = damaged
+        check("store: a damaged value reads as none", LastChannelStoreLoadIn(bad, server, user) = invalid)
+    end for
+    full = fakeRegistry()
+    full.space = 100
+    check("store: a full registry keeps nothing", not LastChannelStoreSaveIn(fakeSection(), full, server, user, 40, "b"))
+    refused = fakeSection()
+    refused.flushes = false
+    check("store: a refused flush keeps nothing", not LastChannelStoreSaveIn(refused, registry, server, user, 40, "b") and refused.values.count() = 0)
 
     print "DONE " + m.ran.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

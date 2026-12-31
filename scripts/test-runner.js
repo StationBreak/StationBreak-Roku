@@ -5964,7 +5964,7 @@ section("6v first channel", () => {
       path.join(staging, "source", "ui", "GuideModel.brs"),
       path.join(root, "tests", "firstchannel.test.brs"),
     ],
-    (ran) => ran === 13,
+    (ran) => ran === 20,
   );
 });
 

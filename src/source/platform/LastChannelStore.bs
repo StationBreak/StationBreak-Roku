@@ -14,7 +14,7 @@ function LastChannelStoreLoadIn(section as object, serverId as dynamic, userId a
     if parts.count() <> 3 then return invalid
     if parts[0] <> stamp or parts[2] = "" then return invalid
     number = parts[1].toInt()
-    if number <= 0 then return invalid
+    if number <= 0 or number.toStr() <> parts[1] then return invalid
     return { number: number, id: parts[2] }
 end function
 
