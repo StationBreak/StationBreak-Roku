@@ -6047,10 +6047,13 @@ section("6w held key", () => {
         path.join(staging, "components", "ChannelsOverlay.brs"),
         "utf-8",
       );
-      const subs = ["sendKey", "onHeld", "endHold"].map(
+      const subs = ["onKeyEvent", "sendKey", "onHeld", "endHold"].map(
         (name) =>
           source.match(
-            new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+            new RegExp(
+              `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+              "m",
+            ),
           )[0],
       );
       return [
@@ -6059,7 +6062,7 @@ section("6w held key", () => {
         path.join(root, "tests", "heldchannels.test.brs"),
       ];
     },
-    (ran) => ran === 4,
+    (ran) => ran === 9,
   );
   const channels = fs.readFileSync(
     path.join(root, "src", "components", "ChannelsOverlay.bs"),

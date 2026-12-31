@@ -33,5 +33,25 @@ sub Main()
     m.focused = false
     onHeld()
     check("losing the keys ends the hold", m.held.key = "" and m.holdTimer.control = "stop")
+    keys()
     print "DONE " + m.ran.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
+
+' The screen's own key handler: the press starts the hold, a repeat is swallowed, the release or another press ends it.
+sub keys()
+    m.focused = true
+    m.view = { ready: true }
+    m.seq = 0
+    m.awaiting = false
+    onKeyEvent("down", true)
+    check("Down is sent and held", m.seq = 1 and m.held.key = "down" and m.holdTimer.control = "start" and Abs(m.holdTimer.duration - 0.4) < 0.001)
+    onKeyEvent("down", true)
+    check("a repeat of it sends nothing", m.seq = 1 and m.held.key = "down")
+    onKeyEvent("down", false)
+    check("its release ends the hold", m.held.key = "" and m.holdTimer.control = "stop" and not m.awaiting)
+    onKeyEvent("up", true)
+    onKeyEvent("OK", true)
+    check("another press ends it and is sent", m.held.key = "" and m.top.task.key.key = "OK")
+    onKeyEvent("right", true)
+    check("Left and Right do not hold", m.held.key = "")
 end sub

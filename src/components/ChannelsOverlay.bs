@@ -595,5 +595,6 @@ end sub
 
 sub endHold()
     m.holdTimer.control = "stop"
+    m.awaiting = false
     HeldKeyEnd(m.held)
 end sub
