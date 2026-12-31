@@ -6040,6 +6040,16 @@ section("6w held key", () => {
       /not m\.heldAtEnd and GuideStepWraps\(/.test(guide) &&
       /stopReset\(\)\s+endHold\(\)/.test(guide),
   );
+  const channels = fs.readFileSync(
+    path.join(root, "src", "components", "ChannelsOverlay.bs"),
+    "utf-8",
+  );
+  record(
+    "held key: Up and Down hold in Channels, wait for the last view, and end with the screen",
+    /if key = "up" or key = "down"\s+m\.held\.key = key/.test(channels) &&
+      /if not m\.awaiting then sendKey\(m\.held\.key\)/.test(channels) &&
+      /if task = invalid then endHold\(\)/.test(channels),
+  );
 });
 
 // 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
