@@ -2911,7 +2911,8 @@ section("4vc refresh task wiring", () => {
   record(
     "a background refresh reads over the kept library, restarts in full on a rewalk, and stamps the cache with when it began",
     absent.length === 0 &&
-      task.indexOf("startedMs = wallNowMs()") < task.indexOf("JfSnapshotBegin("),
+      task.indexOf("startedMs = wallNowMs()") <
+        task.indexOf("JfSnapshotBegin("),
     absent.join("\n"),
   );
 });
