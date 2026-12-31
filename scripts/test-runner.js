@@ -5951,7 +5951,6 @@ section("6d result gate", () => {
   }
 });
 
-// 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
 section("6v first channel", () => {
   runSetupBrs(
     "first channel",
@@ -5964,6 +5963,7 @@ section("6v first channel", () => {
   );
 });
 
+// 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
 section("6k deep link", () => {
   try {
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
