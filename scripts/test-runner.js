@@ -5972,11 +5972,24 @@ section("6v first channel", () => {
 section("6w held key", () => {
   runSetupBrs(
     "held key",
-    (staging) => [
-      path.join(staging, "source", "ui", "HeldKey.brs"),
-      path.join(root, "tests", "heldkey.test.brs"),
-    ],
-    (ran) => ran === 6,
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "LiveScene.brs"),
+        "utf-8",
+      );
+      const subs = ["onSettled", "startHold", "onHeld", "endHold"].map(
+        (name) =>
+          source.match(
+            new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+          )[0],
+      );
+      return [
+        path.join(staging, "source", "ui", "HeldKey.brs"),
+        writeCut("heldkey.subs.brs", subs.join("\n") + "\n"),
+        path.join(root, "tests", "heldkey.test.brs"),
+      ];
+    },
+    (ran) => ran === 12,
   );
   const scene = fs.readFileSync(
     path.join(root, "src", "components", "LiveScene.bs"),

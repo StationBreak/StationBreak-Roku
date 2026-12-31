@@ -23,5 +23,46 @@ sub Main()
     check("and leaves nothing held", held.key = "" and not held.due)
     held.key = "down"
     check("a release before the settle leaves the settle to run", not HeldKeyEnd(held))
+    wiring()
     print "DONE " + m.ran.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
+
+' The scene's own subs, cut from the compiled LiveScene, against a fake timer and screen.
+sub wiring()
+    m.held = HeldKeyNew()
+    m.holdTimer = { control: "", duration: 0 }
+    m.guideOpen = false
+    m.channelsOpen = false
+    m.infoOpen = false
+    m.focused = true
+    m.top = { owner: m, isInFocusChain: function() as boolean
+            return m.owner.focused
+        end function }
+    m.flips = 0
+    m.tunes = 0
+    startHold("up")
+    check("a hold waits the delay first", m.holdTimer.control = "start" and Abs(m.holdTimer.duration - 0.4) < 0.001)
+    onHeld()
+    check("then steps and takes the flip pace", m.flips = 1 and Abs(m.holdTimer.duration - 0.25) < 0.001)
+    onSettled()
+    check("a settle while held does not tune", m.tunes = 0)
+    endHold()
+    check("the end tunes once and stops the timer", m.tunes = 1 and m.holdTimer.control = "stop")
+    startHold("down")
+    m.focused = false
+    onHeld()
+    check("losing the keys ends the hold without a step", m.flips = 1 and m.held.key = "")
+    m.focused = true
+    startHold("down")
+    m.guideOpen = true
+    onHeld()
+    check("the guide opening ends the hold", m.flips = 1 and m.held.key = "")
+end sub
+
+sub flip(direction as string)
+    m.flips = m.flips + 1
+end sub
+
+sub emitTuned()
+    m.tunes = m.tunes + 1
 end sub

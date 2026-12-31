@@ -21,6 +21,11 @@ function HeldKeySettled(held as object) as boolean
     return false
 end function
 
+' A new step: a settle held over from the last one no longer stands, this step has its own.
+sub HeldKeyStepped(held as object)
+    held.due = false
+end sub
+
 ' The hold ends (the release, or anything that takes the keys away). True: a tune was waiting for it.
 function HeldKeyEnd(held as object) as boolean
     due = held.due
