@@ -326,7 +326,7 @@ sub onHeld()
         endHold()
         return
     end if
-    ' Held Up or Down waits at the last row before going round (Fire: GuideWrap.kt WrapHold).
+    ' Held Up or Down waits at the last row before going round, for the same 400 ms as the first repeat (Fire: GuideWrap.kt WRAP_HOLD).
     if not m.heldAtEnd and GuideStepWraps(shownModel(), m.state.focus, key, currentNowMs())
         m.heldAtEnd = true
         m.holdTimer.duration = HeldKeyDelay()
