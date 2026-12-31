@@ -10,7 +10,7 @@ function HeldKeyFlipEvery() as float
     return 0.25
 end function
 
-' Seconds between the steps of an arrow held in a list, where Fire moves at the remote's own repeat rate.
+' Seconds between the steps of an arrow held in a list (the guide, Channels), where Fire moves at the remote's own repeat rate.
 function HeldKeyMoveEvery() as float
     return 0.15
 end function

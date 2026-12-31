@@ -6040,6 +6040,27 @@ section("6w held key", () => {
       /not m\.heldAtEnd and GuideStepWraps\(/.test(guide) &&
       /stopReset\(\)\s+endHold\(\)/.test(guide),
   );
+  runSetupBrs(
+    "held key in Channels",
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "ChannelsOverlay.brs"),
+        "utf-8",
+      );
+      const subs = ["sendKey", "onHeld", "endHold"].map(
+        (name) =>
+          source.match(
+            new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+          )[0],
+      );
+      return [
+        path.join(staging, "source", "ui", "HeldKey.brs"),
+        writeCut("heldchannels.subs.brs", subs.join("\n") + "\n"),
+        path.join(root, "tests", "heldchannels.test.brs"),
+      ];
+    },
+    (ran) => ran === 4,
+  );
   const channels = fs.readFileSync(
     path.join(root, "src", "components", "ChannelsOverlay.bs"),
     "utf-8",
