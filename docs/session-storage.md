@@ -143,7 +143,7 @@ The system can remove `cachefs:/` (the kept library) between launches; only the 
 - **Budget.** A write must leave twice the session reserve (8,192 bytes) free; otherwise the slot is emptied. It is a cache: other stores come first.
 - **Reach.** Every channel for the longest of 6 h, 3 h, 1 h, 20 min or the current programme that fits, starting from the channel being watched; if even the current programmes do not all fit, the far channels are left out.
 - **Writes.** When a lineup arrives, at most every ten minutes. **Cleared** at sign-out and when the library choice changes. Ignored for another account or another Family Mode record.
-- **Use.** Once per run, at a cold start with no deep link: the last channel plays from the record (Back does not open the guide until the library has loaded), and the real lineup takes over when it arrives, retuning only if something else is on.
+- **Use.** Once per run, at a cold start with no deep link: the last channel plays from the record (Back opens a guide over the record's hours; Channels waits for the library), and the real lineup takes over when it arrives, retuning only if something else is on.
 
 ## The last channel
 

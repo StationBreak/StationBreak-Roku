@@ -4469,6 +4469,20 @@ section("7w instant resume", () => {
       ),
     "LiveScene",
   );
+  // Back before the library loads (#259): the key is held, and over the cold-start record the guide opens on the record's hours.
+  record(
+    "Back is held with no guide, the record draws one, Channels waits for the library, and the idle lock reaches the record",
+    live.includes('else if rest = "hold" and m.model = invalid') &&
+      body("startKeptTune").includes(
+        "m.modelFull = GuideBuildModel(lineup, clockNowMs(), GuideWindowSpanMs())",
+      ) &&
+      /^sub openChannels\([^\n]*\n(?:(?!^end sub)[\s\S])*?if m\.keptTune then return/m.test(
+        live,
+      ) &&
+      body("onFamilyTimer").includes("applyFamily()") &&
+      !body("onFamilyTimer").includes("m.keptTune"),
+    "LiveScene",
+  );
 });
 
 // 7x. The cold-start record in the registry (#259): app/KeptTune.bs and platform/KeptTuneStore.bs, over the stand-in lineup.
