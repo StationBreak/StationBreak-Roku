@@ -60,6 +60,8 @@
     <script type="text/brightscript" uri="pkg:/source/ui/ServerFoundCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/FirstChannel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Rating.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LastChannel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />

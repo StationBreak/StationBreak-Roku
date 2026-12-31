@@ -5951,6 +5951,18 @@ section("6d result gate", () => {
   }
 });
 
+section("6v first channel", () => {
+  runSetupBrs(
+    "first channel",
+    (staging) => [
+      path.join(staging, "source", "core", "Rating.brs"),
+      path.join(staging, "source", "app", "FirstChannel.brs"),
+      path.join(root, "tests", "firstchannel.test.brs"),
+    ],
+    (ran) => ran === 4,
+  );
+});
+
 // 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
 section("6k deep link", () => {
   try {
@@ -10769,6 +10781,7 @@ const sectionWeights = {
   "6c playback": 3,
   "6d result gate": 1,
   "6k deep link": 1,
+  "6v first channel": 1,
   "6m playback subtitles": 1,
   "6n playback info": 2,
   "6o playback info wiring": 1,

@@ -418,11 +418,14 @@ sub onLineup(event as object)
         end if
         m.loadState = "ready"
     end if
-    ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
-    ' slice's, with the stored preferences).
+    ' Keep the channel the viewer is on across a rebuild; first time, Fire's choice (FirstChannel).
     previous = m.channel
-    m.channel = m.order[0]
-    ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    if previous = invalid
+        m.channel = FirstChannel(m.order)
+    else
+        m.channel = m.order[0]
+    end if
+    ' A deep link that came before the lineup was ready picks the channel it names; once only.
     hadLink = m.pendingLink <> invalid or m.linkSeen
     linked = DeepLinkFind(m.order, m.pendingLink)
     m.pendingLink = invalid
