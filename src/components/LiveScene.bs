@@ -2906,15 +2906,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
-    ' Any press ends a hold (its own release, or a press that shows one was lost), and so does the held key's release.
-    if m.held.key <> ""
-        if press
-            endHold()
-        else if key = m.held.key
-            endHold()
-            return true
-        end if
-    end if
+    held = HeldKeyAction(m.held, key, press)
+    if held = "swallow" then return true
+    if held = "release" or held = "end" then endHold()
+    if held = "release" then return true
     if cheerKey(press) then return true
     m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
     ' A Back this screen took acts once: its repeats and its release are consumed (Fire's BackKey.kt).

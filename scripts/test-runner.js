@@ -5989,7 +5989,7 @@ section("6w held key", () => {
         path.join(root, "tests", "heldkey.test.brs"),
       ];
     },
-    (ran) => ran === 12,
+    (ran) => ran === 16,
   );
   const scene = fs.readFileSync(
     path.join(root, "src", "components", "LiveScene.bs"),
@@ -5997,7 +5997,7 @@ section("6w held key", () => {
   );
   record(
     "held key: Up and Down hold, a press or the release ends it, and nothing tunes while it is down",
-    /if m\.held\.key <> ""\s+if press\s+endHold\(\)\s+else if key = m\.held\.key\s+endHold\(\)\s+return true/.test(
+    /HeldKeyAction\(m\.held, key, press\)\s+if held = "swallow" then return true\s+if held = "release" or held = "end" then endHold\(\)\s+if held = "release" then return true/.test(
       scene,
     ) &&
       /flip\(key\)\s+if m\.channel <> invalid then startHold\(key\)/.test(

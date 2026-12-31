@@ -23,6 +23,11 @@ sub Main()
     check("and leaves nothing held", held.key = "" and not held.due)
     held.key = "down"
     check("a release before the settle leaves the settle to run", not HeldKeyEnd(held))
+    check("nothing held: every key passes", HeldKeyAction(held, "up", true) = "pass" and HeldKeyAction(held, "up", false) = "pass")
+    held.key = "up"
+    check("a repeat of the held key is swallowed", HeldKeyAction(held, "up", true) = "swallow")
+    check("its release ends the hold", HeldKeyAction(held, "up", false) = "release")
+    check("another press ends it, another release does not", HeldKeyAction(held, "OK", true) = "end" and HeldKeyAction(held, "OK", false) = "pass")
     wiring()
     print "DONE " + m.ran.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
