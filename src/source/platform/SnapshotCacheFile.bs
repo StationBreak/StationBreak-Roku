@@ -6,7 +6,7 @@
 ' launch; cachefs:/ is held in RAM, so a reboot evicts it, and the system may evict it at any time (another channel needing room), so the file is checked for before it is
 ' trusted and a missing one is simply a miss (the full walk). The registry is the only durable store and is far too small for a catalog (docs/session-storage.md).
 '
-' Every function takes `io`, an object with exists(path), size(path), read(path), write(path, text), remove(path) and rename(from, to), so a stand-in stands for the file
+' Every function takes `io`, an object with exists(path), size(path), read(path), write(path, text), remove(path), rename(from, to) and copy(from, to), so a stand-in stands for the file
 ' system in the headless test; SnapshotCacheDeviceIo is the one place the real one is made. Nothing here prints or logs.
 
 function SnapshotCachePath() as string
@@ -27,7 +27,7 @@ function KeptDaysPath() as string
     return "cachefs:/stationbreak-days.json"
 end function
 
-' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename) with ReadAsciiFile and WriteAsciiFile.
+' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename, CopyFile) with ReadAsciiFile and WriteAsciiFile.
 function SnapshotCacheDeviceIo() as object
     return {
         fs: CreateObject("roFileSystem"),
@@ -60,6 +60,9 @@ function SnapshotCacheDeviceIo() as object
         end function,
         rename: function(fromPath as string, toPath as string) as boolean
             return m.fs.Rename(fromPath, toPath)
+        end function,
+        copy: function(fromPath as string, toPath as string) as boolean
+            return m.fs.CopyFile(fromPath, toPath)
         end function
     }
 end function
@@ -76,8 +79,49 @@ function KeptFilesThere(io as object) as integer
     return there
 end function
 
-' Forgets what is kept (sign-out, a changed choice): every file.
+' THE SPARE COPIES (#259). The system takes cachefs:/ files while the channel is still running (stick trace: the library and the pools went between two lineup builds).
+' So while a kept file is there it is copied to tmp:/, which lasts as long as the run and is nobody else's to take, and a file found missing later is copied back.
+' tmp:/ counts towards the channel's memory and is gone at exit: this cannot help with a file taken after the channel closes.
+function KeptSparePath(path as string) as string
+    return path.Replace("cachefs:/", "tmp:/")
+end function
+
+' The kept files a spare is made of. The staged write is not one.
+function KeptSparedPaths() as object
+    return [SnapshotCachePath(), LineupKeptPoolsPath(), KeptDaysPath()]
+end function
+
+' Copies each kept file that is there to its spare. Called after one is written or read whole.
+sub KeptFilesSpare(io as object)
+    for each path in KeptSparedPaths()
+        if io.exists(path) then io.copy(path, KeptSparePath(path))
+    end for
+end sub
+
+' Puts back each kept file that is missing and has a spare: the number of them, as KeptFilesThere counts. A copy cut short does not decode, so it reads as a miss.
+function KeptFilesRestore(io as object) as integer
+    back = 0
+    for each path in KeptSparedPaths()
+        spare = KeptSparePath(path)
+        if not io.exists(path) and io.exists(spare)
+            if io.copy(spare, path)
+                if path = SnapshotCachePath() then back = back + 1
+                if path = LineupKeptPoolsPath() then back = back + 4
+                if path = KeptDaysPath() then back = back + 8
+            else
+                io.remove(path)
+            end if
+        end if
+    end for
+    return back
+end function
+
+' Forgets what is kept (sign-out, a changed choice): every file and every spare, the spares first so none is put back.
 sub SnapshotCacheFileClear(io as object)
+    for each path in KeptSparedPaths()
+        spare = KeptSparePath(path)
+        if io.exists(spare) then io.remove(spare)
+    end for
     for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath(), KeptDaysPath()]
         if io.exists(path)
             io.remove(path)

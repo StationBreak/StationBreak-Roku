@@ -44,6 +44,11 @@ function fakeIo() as object
             m.files.delete(path)
             return true
         end function,
+        copy: function(fromPath as string, toPath as string) as boolean
+            if not m.files.doesExist(fromPath) then return false
+            m.files[toPath] = m.files[fromPath]
+            return true
+        end function,
         rename: function(fromPath as string, toPath as string) as boolean
             if m.failRename or m.files.doesExist(toPath) or not m.files.doesExist(fromPath)
                 return false
@@ -340,6 +345,25 @@ sub Main()
     io.files[SnapshotCachePath()] = "y"
     SnapshotCacheFileClear(io)
     check("clear: a staged file goes too", io.files.count() = 0)
+
+    ' ---- the system takes kept files while the channel runs (#259, stick trace): the library and the pools go, the days stay
+    io = fakeIo()
+    check("spare: kept", SnapshotCacheFileWrite(io, key, 1#, raw) = true)
+    io.write(LineupKeptPoolsPath(), "pools")
+    io.write(KeptDaysPath(), "days")
+    KeptFilesSpare(io)
+    io.remove(SnapshotCachePath())
+    io.remove(LineupKeptPoolsPath())
+    check("spare: the library and the pools are put back", KeptFilesRestore(io) = 5 and KeptFilesThere(io) = 13)
+    check("spare: the next launch reads the library", SnapshotCacheFileRead(io, key).ok)
+    check("spare: nothing to put back", KeptFilesRestore(io) = 0)
+    io.write(SnapshotCachePath(), "cut short")
+    check("spare: a file that does not decode", not SnapshotCacheFileRead(io, key).ok)
+    check("spare: and its spare is not put back", KeptFilesRestore(io) = 0 and not io.exists(SnapshotCachePath()))
+    check("spare: kept again", SnapshotCacheFileWrite(io, key, 2#, raw) = true)
+    KeptFilesSpare(io)
+    SnapshotCacheFileClear(io)
+    check("spare: a sign-out leaves no copy to put back", KeptFilesRestore(io) = 0 and io.files.count() = 0)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

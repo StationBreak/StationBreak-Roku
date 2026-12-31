@@ -233,8 +233,13 @@ sub build()
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
     modelMs = JfDebugClockMs(modelClock)
     JfDebugTrace("ms:task:model", invalid, modelMs)
-    filesThere = KeptFilesThere(SnapshotCacheDeviceIo())
+    cacheIo = SnapshotCacheDeviceIo()
+    filesThere = KeptFilesThere(cacheIo)
     JfDebugTrace("n:cache:built", invalid, filesThere)
+    ' The system takes kept files while a lineup builds (#259): put back what went, and spare what this build wrote.
+    restoredBits = KeptFilesRestore(cacheIo)
+    JfDebugTrace("n:cache:restored", invalid, restoredBits)
+    KeptFilesSpare(cacheIo)
     JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
     ' Packing the pools takes time on a device and the guide does not wait for it: it runs after the result is out, and the next request reads what it left.
@@ -257,6 +262,9 @@ sub build()
             genres: CatalogPickerNames(pickSnapshot, "genres")
         }
     end if
+    ' Once more, after the packing and the pickers, the last things that take memory.
+    restoredBits = KeptFilesRestore(cacheIo)
+    JfDebugTrace("n:cache:restored", invalid, restoredBits)
 end sub
 
 sub answerPreview(request as object)

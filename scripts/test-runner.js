@@ -7025,6 +7025,8 @@ const logNumberReviewed = {
   handoffMs: "the milliseconds the snapshot hand-off took, a duration only",
   lineupMs: "the milliseconds from a lineup request to its result, a duration",
   filesThere: "which kept cache files exist, a sum of bits (KeptFilesThere)",
+  restoredBits:
+    "which kept files were put back, a sum of bits (KeptFilesRestore)",
   fileBytes: "the size of the kept library file, a byte count only",
 };
 const logStageOk = (arg) =>

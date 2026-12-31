@@ -116,6 +116,8 @@ sub fetch()
                 keptWord = "kept"
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
+            ' A spare to put it back from if the system takes it during the run (#259).
+            KeptFilesSpare(io)
             filesThere = KeptFilesThere(io)
             JfDebugTrace("n:cache:kept", invalid, filesThere)
             fileBytes = io.size(SnapshotCachePath())
@@ -154,6 +156,7 @@ function tryKept(io as object, cacheKey as string, serverId as string, userId as
         return false
     end if
     JfDebugTrace("snap:kept", { reason: "hit" }, invalid)
+    KeptFilesSpare(io)
     m.top.serverId = serverId
     m.top.servedFromKept = true
     ' A kept library is a finished sync, also one kept before the flag existed.
