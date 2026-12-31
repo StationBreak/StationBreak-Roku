@@ -171,5 +171,10 @@ sub main()
         check("trial: " + row[0], SyncRefreshTrialVerdict(row[1], row[2]) = row[3])
     end for
 
+    ' ---- an unchanged library rebuilds nothing (#259) ----
+    check("the same fingerprint is the same library", SyncRefreshSame("abc", "abc"))
+    check("another fingerprint is not", not SyncRefreshSame("abc", "abd"))
+    check("a missing fingerprint is not the same", not SyncRefreshSame(invalid, invalid) and not SyncRefreshSame("abc", invalid) and not SyncRefreshSame(invalid, "abc") and not SyncRefreshSame("", ""))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

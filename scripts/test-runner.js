@@ -2911,7 +2911,8 @@ section("4vc refresh task wiring", () => {
   record(
     "a background refresh reads over the kept library, restarts in full on a rewalk, and stamps the cache with when it began",
     absent.length === 0 &&
-      task.indexOf("startedMs = nowMs()") < task.indexOf("JfSnapshotBegin("),
+      task.indexOf("startedMs = wallNowMs()") <
+        task.indexOf("JfSnapshotBegin("),
     absent.join("\n"),
   );
 });
@@ -4417,6 +4418,75 @@ jellyfinSection(
   174,
 );
 
+// 7w. Instant Resume (#259), pinned in the source: SceneGraph does not run headless, so a device run covers the behaviour.
+section("7w instant resume", () => {
+  const read = (...parts) =>
+    fs.readFileSync(path.join(root, "src", ...parts), "utf-8");
+  const manifest = read("manifest");
+  record(
+    "the manifest asks for Instant Resume, with the state kept in memory",
+    /^sdk_instant_resume=1$/m.test(manifest) &&
+      /^run_as_process=1$/m.test(manifest),
+    "src/manifest",
+  );
+  const xml = read("components", "MainScene.xml");
+  const main = read("components", "MainScene.bs");
+  record(
+    "MainScene hands suspend and resume to the live scene and signals AppResumeComplete",
+    xml.includes('<customization suspendhandler="customSuspend" />') &&
+      xml.includes('<customization resumehandler="customResume" />') &&
+      main.includes('m.live.callFunc("suspendApp")') &&
+      main.includes('m.live.callFunc("resumeApp")') &&
+      main.includes('m.top.signalBeacon("AppResumeComplete")'),
+    "components/MainScene",
+  );
+  const live = read("components", "LiveScene.bs");
+  const body = (name) =>
+    new RegExp(`^sub ${name}\\(\\)([\\s\\S]*?)^end sub`, "m").exec(live)?.[1] ??
+    "";
+  const suspend = body("suspendApp");
+  const resume = body("resumeApp");
+  record(
+    "suspending stops the picture, its reports and the refresh, and keeps the library and lineup",
+    suspend.includes("leaveStream()") &&
+      suspend.includes("stopRefresh()") &&
+      body("leaveStream").includes("stopStream()") &&
+      !/dropLineup|newAttempt|endSession|\.snapshot/.test(suspend + resume),
+    "suspendApp",
+  );
+  record(
+    "resuming tunes what is on now and rebuilds, without loading the library",
+    resume.includes("emitTuned()") &&
+      resume.includes("rebuildModel(0#)") &&
+      !/beginLibrary|startLibraryLoad|beginSnapshot/.test(resume),
+    "resumeApp",
+  );
+  record(
+    "a fresh kept library is not walked at launch, and an unchanged refresh returns before any rebuild",
+    live.includes("m.refreshAtOnce = stale") &&
+      /if SyncRefreshSame\(m\.airedDigest, result\.value\.contentDigest\)[\s\S]*?return\s+end if[\s\S]*?startTrial\(/.test(
+        live,
+      ),
+    "LiveScene",
+  );
+});
+
+// 7x. The cold-start record in the registry (#259): app/KeptTune.bs and platform/KeptTuneStore.bs, over the stand-in lineup.
+jellyfinSection(
+  "7x kept tune",
+  "cold-start record",
+  [
+    "ui/GuideModel",
+    "ui/ChannelMarks",
+    "ui/DemoLineup",
+    "platform/RegistryBudget",
+    "app/KeptTune",
+    "platform/KeptTuneStore",
+  ],
+  "kepttune.test.brs",
+  14,
+);
+
 // 4zf. The event that ends the channel (main.bs): app/ExitRequest.bs, pure.
 jellyfinSection(
   "4zf exit request",
@@ -5699,7 +5769,9 @@ section("7s sign-in password gate", () => {
       scene,
       fs
         .readFileSync(scene, "utf-8")
-        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}"),
+        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}")
+        // No registry under brs: the slot's clear is tested in tests/kepttune.test.brs.
+        .replace("KeptTuneClear()", ""),
     );
     files.push(scene, path.join(root, "tests", "signinpassword.test.brs"));
     // SignedInScene's key handler alone, renamed so that it can sit beside SignInScene's.
@@ -7133,6 +7205,8 @@ const logNumberReviewed = {
   handoffMs: "the milliseconds the snapshot hand-off took, a duration only",
   lineupMs: "the milliseconds from a lineup request to its result, a duration",
   filesThere: "which kept cache files exist, a sum of bits (KeptFilesThere)",
+  restoredBits:
+    "which kept files were put back, a sum of bits (KeptFilesRestore)",
   fileBytes: "the size of the kept library file, a byte count only",
 };
 const logStageOk = (arg) =>
@@ -8780,10 +8854,13 @@ section("6q component script closure", () => {
       ]) &&
       ordered(subOf(scene, "onGuideAction"), [
         'action.kind = "exit"',
+        "leaveStream()",
+        "m.top.exitRequested = true",
+      ]) &&
+      ordered(subOf(scene, "leaveStream"), [
         "cancelDead()",
         'm.blockTimer.control = "stop"',
         "stopStream()",
-        "m.top.exitRequested = true",
       ]) &&
       ordered(subOf(scene, "playItem"), [
         "airChannelId = invalid",
@@ -9119,7 +9196,7 @@ section("6q component script closure", () => {
         at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) > -1 &&
         at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) <
           at("m.pendingLink = invalid", lineup) &&
-        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
+        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost or m\.retune\s+m\.retune = false\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
           lineup,
         ) &&
         at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
@@ -9134,8 +9211,11 @@ section("6q component script closure", () => {
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
-        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+        /action\.kind = "exit"\s+leaveStream\(\)\s+m\.top\.exitRequested = true/.test(
           fnBody("onGuideAction"),
+        ) &&
+        /cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)/.test(
+          fnBody("leaveStream"),
         ) &&
         /m\.launchPlaceDone = false\s+m\.linkSeen = false/.test(
           fnBody("endSession"),
@@ -9150,7 +9230,8 @@ section("6q component script closure", () => {
         count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
         count(/m\.placeKept = false/g) === 2 &&
         count(/m\.leaving = true/g) === 1 &&
-        count(/m\.leaving = false/g) === 1 &&
+        // Set back at init and on resume from suspension (Instant Resume).
+        count(/m\.leaving = false/g) === 2 &&
         count(/PausedPlaceStopClears\(/g) === 1 &&
         count(/clearPlace\(\)/g) >= 6 &&
         !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
@@ -9301,7 +9382,7 @@ section("6q component script closure", () => {
           mainSource,
         ) &&
         !/msg\.getData\(\) = true/.test(mainSource) &&
-        /stopStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
+        /leaveStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
           exitBranch,
         ) &&
         (scene.match(/m\.top\.exitRequested = true/g) || []).length === 1
@@ -10844,6 +10925,8 @@ const sectionWeights = {
   "4ze paused place": 4,
   "4zd last channel": 1,
   "4zk kept library": 3,
+  "7w instant resume": 1,
+  "7x kept tune": 1,
   "4zl stan screens": 1,
   "4zl16 font node": 1,
   "4zl17 task shells": 1,

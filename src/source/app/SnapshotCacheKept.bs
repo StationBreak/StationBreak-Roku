@@ -29,12 +29,14 @@ function SnapshotCacheFileRead(io as object, key as dynamic) as object
     size = io.size(path)
     if size <= 0 or size > SnapshotCacheMaxChars() * 4
         io.remove(path)
+        io.remove(KeptSparePath(path))
         return { ok: false, why: "Size" }
     end if
     text = io.read(path)
     kept = SnapshotCacheDecode(text, key)
     if not kept.ok
         io.remove(path)
+        io.remove(KeptSparePath(path))
         return { ok: false, why: "Unreadable" }
     end if
     kept.digest = SnapshotCacheContentDigest(io, text, kept.savedAtMs)

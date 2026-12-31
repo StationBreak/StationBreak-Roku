@@ -1,0 +1,159 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What a cold start needs to tune before the library is read (#259): the channels as shown and their next few hours, as short text for the registry, the one store
+' Roku keeps (platform/KeptTuneStore.bs). Roku only (Fire keeps the whole library on disk). Pure; needs MarkKeyOfChannel, GuideDisplayTitle, GuideWhatsOn,
+' GuideFlipOrder. Holds channel names, programme titles and item ids; no token, address or account name.
+'
+' Lines, tab separated. "tune 1", serverId, userId, stamp, baseSeconds. Then "i", item id, runtime seconds, title for each programme; then for each channel
+' "c", number, id, name, mark key; and after it "b", start ms from base, length ms, media offset ms, item line number (or "slate", "break").
+' A record is only for the account and the Family Mode record (`stamp`) it was made under.
+
+' How far ahead a record tries to reach, longest first: the first that fits the size cap is kept.
+function KeptTuneHorizonsMs() as object
+    return [21600000#, 10800000#, 3600000#, 1200000#, 0#]
+end function
+
+' The most text one record may hold. The registry counts it compressed (32 KB for the whole channel), so this is the worst case.
+function KeptTuneMaxChars() as integer
+    return 8000
+end function
+
+function KeptTunePlain(value as dynamic) as string
+    if type(value) <> "String" and type(value) <> "roString" then return ""
+    return value.replace(Chr(9), " ").replace(Chr(10), " ").replace(Chr(13), " ")
+end function
+
+function KeptTuneWhole(value as double) as string
+    whole& = value
+    return whole&.toStr()
+end function
+
+' The record for `lineup` (as shown) at `nowMs`, or invalid when not even channel `firstId`'s current block fits. Channels go in flip order starting at
+' `firstId`, so when they do not all fit it is the far ones that are left out.
+function KeptTuneEncode(lineup as object, serverId as string, userId as string, stamp as string, firstId as string, nowMs as double, maxChars as integer) as dynamic
+    order = GuideFlipOrder(lineup)
+    first = 0
+    for index = 0 to order.count() - 1
+        if order[index].id = firstId then first = index
+    end for
+    base& = nowMs / 1000#
+    baseMs = base& * 1000#
+    head = ["tune 1", serverId, userId, KeptTunePlain(stamp).EncodeUriComponent(), base&.toStr()].join(Chr(9))
+    for each horizon in KeptTuneHorizonsMs()
+        items = []
+        seen = {}
+        seen.SetModeCaseSensitive()
+        channels = []
+        size = len(head)
+        fitted = 0
+        for turn = 0 to order.count() - 1
+            channel = order[(first + turn) mod order.count()]
+            made = KeptTuneChannel(channel, lineup.items, seen, items.count(), baseMs, nowMs, nowMs + horizon)
+            added = 0
+            for each line in made.items
+                added = added + len(line) + 1
+            end for
+            for each line in made.lines
+                added = added + len(line) + 1
+            end for
+            if size + added > maxChars then exit for
+            size = size + added
+            items.append(made.items)
+            channels.append(made.lines)
+            for each id in made.ids
+                seen[id] = made.ids[id]
+            end for
+            fitted = turn + 1
+        end for
+        ' Every channel at this reach, or, at the shortest one, as many as fit.
+        if fitted = order.count() or (horizon = 0# and fitted > 0)
+            out = [head]
+            out.append(items)
+            out.append(channels)
+            return out.join(Chr(10))
+        end if
+    end for
+    return invalid
+end function
+
+' One channel's lines for the blocks on air between `fromMs` and `toMs`, and the programme lines they add (numbered from `itemCount`).
+function KeptTuneChannel(channel as object, items as dynamic, seen as object, itemCount as integer, baseMs as double, fromMs as double, toMs as double) as object
+    mark = MarkKeyOfChannel(channel)
+    lines = [["c", channel.number.toStr(), KeptTunePlain(channel.id), KeptTunePlain(channel.name), KeptTunePlain(mark)].join(Chr(9))]
+    added = []
+    ids = {}
+    ids.SetModeCaseSensitive()
+    for each day in channel.days
+        if day.endMs > fromMs and day.startMs <= toMs
+            for each block in day.blocks
+                if block.endMs > fromMs and block.startMs <= toMs
+                    what = "slate"
+                    offset = "0"
+                    if GuideIsBreak(block)
+                        what = "break"
+                    else if block.itemId <> invalid and type(items) = "roAssociativeArray"
+                        info = items.lookup(block.itemId)
+                        ' A programme that left the library keeps its slate.
+                        if info <> invalid
+                            number = seen.lookup(block.itemId)
+                            if number = invalid then number = ids.lookup(block.itemId)
+                            if number = invalid
+                                number = itemCount + added.count()
+                                ids[block.itemId] = number
+                                runtime = info.lookup("runtimeMs")
+                                seconds = "0"
+                                if runtime <> invalid then seconds = KeptTuneWhole(runtime / 1000#)
+                                added.push(["i", KeptTunePlain(block.itemId), seconds, KeptTunePlain(GuideDisplayTitle(info))].join(Chr(9)))
+                            end if
+                            what = number.toStr()
+                            offset = KeptTuneWhole(block.mediaStartOffsetMs)
+                        end if
+                    end if
+                    lines.push(["b", KeptTuneWhole(block.startMs - baseMs), KeptTuneWhole(block.endMs - block.startMs), offset, what].join(Chr(9)))
+                end if
+            end for
+        end if
+    end for
+    return { lines: lines, items: added, ids: ids }
+end function
+
+' The lineup a record holds, { channels, items } as GuideWhatsOn, the flip order and the banner read them; invalid for anything that is not this account's
+' record under this stamp, or is damaged. One day per channel.
+function KeptTuneDecode(text as string, serverId as string, userId as string, stamp as string) as dynamic
+    rows = text.split(Chr(10))
+    head = rows[0].split(Chr(9))
+    if head.count() <> 5 or head[0] <> "tune 1" or head[1] <> serverId or head[2] <> userId or head[3] <> KeptTunePlain(stamp).EncodeUriComponent() then return invalid
+    baseMs = (0# + head[4].toInt()) * 1000#
+    ids = []
+    items = {}
+    items.SetModeCaseSensitive()
+    channels = []
+    channel = invalid
+    for index = 1 to rows.count() - 1
+        row = rows[index].split(Chr(9))
+        if row[0] = "i" and row.count() = 4
+            ids.push(row[1])
+            items[row[1]] = { title: row[3], kind: "movie", year: invalid, seriesName: invalid, runtimeMs: (0# + row[2].toInt()) * 1000# }
+        else if row[0] = "c" and row.count() = 5
+            source = invalid
+            if row[4] <> "" then source = { kind: "starter", recipeKey: row[4] }
+            channel = { id: row[2], number: row[1].toInt(), name: row[3], source: source, days: [] }
+            channels.push(channel)
+        else if row[0] = "b" and row.count() = 5 and channel <> invalid
+            startMs = baseMs + row[1].toInt()
+            block = { startMs: startMs, endMs: startMs + row[2].toInt(), itemId: invalid, mediaStartOffsetMs: row[3].toInt(), isBreak: row[4] = "break" }
+            if row[4] <> "break" and row[4] <> "slate"
+                number = row[4].toInt()
+                if number < 0 or number >= ids.count() then return invalid
+                block.itemId = ids[number]
+            end if
+            if channel.days.count() = 0 then channel.days.push({ startMs: block.startMs, endMs: block.endMs, blocks: [] })
+            channel.days[0].blocks.push(block)
+            channel.days[0].endMs = block.endMs
+        else
+            return invalid
+        end if
+    end for
+    if channels.count() = 0 then return invalid
+    return { channels: channels, items: items }
+end function

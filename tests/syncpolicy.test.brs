@@ -140,6 +140,14 @@ sub main()
     end for
     check("none runs nothing and both runs both", samePlan(SyncPlanNone(), { incremental: false, reconcile: false }) and samePlan(SyncPlanBoth(), { incremental: true, reconcile: true }))
 
+    ' ---- a library served from the kept copy: walked again at once only when old (#259) ----
+    savedAt = 1800000000000#
+    keptRows = [["just saved", savedAt, false], ["six hours old", savedAt + interval, false], ["older than six hours", savedAt + interval + 1#, true], ["saved ahead of the clock", savedAt - 1#, true]]
+    for each row in keptRows
+        check("kept walk: " + row[0], SyncKeptNeedsWalk(savedAt, row[1]) = row[2])
+    end for
+    check("kept walk: an unreadable save time walks", SyncKeptNeedsWalk(invalid, savedAt))
+
     ' ---- the words under the Update library row (Fire's strings, verbatim) ----
     check("running and done", SyncRunningLine() = "Updating…" and SyncDoneLine("8:12 PM") = "Updated at 8:12 PM")
     lines = [

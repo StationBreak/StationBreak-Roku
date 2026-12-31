@@ -45,7 +45,7 @@ sub fetch()
         end if
     end if
     ' A background refresh reads only the ids and what changed since the kept read began, when there is a kept read (#74); any doubt ends in the full walk below.
-    startedMs = nowMs()
+    startedMs = wallNowMs()
     kept = { ok: false }
     held = invalid
     if cacheKey <> invalid and m.top.background
@@ -116,6 +116,8 @@ sub fetch()
                 keptWord = "kept"
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
+            ' A spare to put it back from if the system takes it during the run (#259).
+            KeptFilesSpare(io)
             filesThere = KeptFilesThere(io)
             JfDebugTrace("n:cache:kept", invalid, filesThere)
             fileBytes = io.size(SnapshotCachePath())
@@ -154,8 +156,10 @@ function tryKept(io as object, cacheKey as string, serverId as string, userId as
         return false
     end if
     JfDebugTrace("snap:kept", { reason: "hit" }, invalid)
+    KeptFilesSpare(io)
     m.top.serverId = serverId
     m.top.servedFromKept = true
+    m.top.keptStale = SyncKeptNeedsWalk(kept.savedAtMs, wallNowMs())
     ' A kept library is a finished sync, also one kept before the flag existed.
     FirstSyncMark(userId)
     m.top.result = JfOk(built.value)
@@ -201,6 +205,6 @@ function storedSession() as dynamic
 end function
 
 ' Now as wall-clock milliseconds (a Double; roDateTime.AsSeconds() is an Integer, so it is widened before the multiply, as SyncPolicy.bs says).
-function nowMs() as double
+function wallNowMs() as double
     return (0# + CreateObject("roDateTime").AsSeconds()) * 1000#
 end function
