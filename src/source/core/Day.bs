@@ -57,14 +57,9 @@ function SchedSeedN(seed as object, n as double) as dynamic
     return EpochSeed(seed, SchedWholeText(n))
 end function
 
-' Day `n` from `items` (day items, SchedDayItemOf), the settings (SchedSettingsOf's value), `films` (the film-to-collection map:
-' canonical film ID to canonical collection ID, already resolved; the version 2 orders read it, `curated` reads it as its
-' franchises; an empty map is every film on its own), `weights` (SchedWeightsOf's value: how often a title comes round in
-' `curated`; empty is every weight 1) and `keeps` (SchedKeepsOf's value: the trim window; empty keeps every series whole).
-' Returns { ok: true, value: day }, or { ok: false, reason } building nothing when the input is out of range: 2^26 items or more,
-' a `createdAt` or `deletedAt` beyond +-2^52 ms, a day whose start or end is, or two items with one ID. Filtering bad items is the
-' caller's job (SchedDayItemOf refuses them).
-function SchedBuildDay(settings as object, items as object, n as double, films as object, weights as object, keeps as object) as object
+' The part of a day that is cheap to work out, and all a kept day (app/KeptDays.bs) needs: its number, when it runs and its pool. { ok: true, value:
+' { n, startMs, endMs, pool } } or the refusal SchedBuildDay would give.
+function SchedDayFrame(settings as object, items as object, n as double, keeps as object) as object
     if items.count() >= SchedMaxItems()
         return SchedFail("Too many items")
     end if
@@ -88,6 +83,24 @@ function SchedBuildDay(settings as object, items as object, n as double, films a
         return built
     end if
     pool = SchedTrimWindow(built.value, n, keeps)
+    return SchedPass({ n: n, startMs: startMs, endMs: endMs, pool: pool })
+end function
+
+' Day `n` from `items` (day items, SchedDayItemOf), the settings (SchedSettingsOf's value), `films` (the film-to-collection map:
+' canonical film ID to canonical collection ID, already resolved; the version 2 orders read it, `curated` reads it as its
+' franchises; an empty map is every film on its own), `weights` (SchedWeightsOf's value: how often a title comes round in
+' `curated`; empty is every weight 1) and `keeps` (SchedKeepsOf's value: the trim window; empty keeps every series whole).
+' Returns { ok: true, value: day }, or { ok: false, reason } building nothing when the input is out of range: 2^26 items or more,
+' a `createdAt` or `deletedAt` beyond +-2^52 ms, a day whose start or end is, or two items with one ID. Filtering bad items is the
+' caller's job (SchedDayItemOf refuses them).
+function SchedBuildDay(settings as object, items as object, n as double, films as object, weights as object, keeps as object) as object
+    frame = SchedDayFrame(settings, items, n, keeps)
+    if not frame.ok
+        return frame
+    end if
+    startMs = frame.value.startMs
+    endMs = frame.value.endMs
+    pool = frame.value.pool
     groups = SchedGroupRules(films, weights)
     seedN = SchedSeedN(settings.seed, n)
     if seedN = invalid

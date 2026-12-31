@@ -740,6 +740,25 @@ sub testKeptLineup()
     for each entry in snapshot.items
         if entry.id <> gone then smaller.items.push(entry)
     end for
+    ' A relaunch: every day is kept, so none is laid out again, and what airs is the same.
+    kept.changed = false
+    relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
+    ' A kept day is not laid out: built again with no film groups or weights to lay one out with, it still airs.
+    found = starterFor(snapshot, catalog.recipes[0], true)
+    items = {}
+    for each entry in snapshot.items
+        items[entry.id] = entry
+    end for
+    n = first.value.channels[0].days[0].n
+    fromMs = first.value.channels[0].days[0].startMs
+    held = KeptDaysHold({ rows: {}, stamp: "" }, found, items, nowMs, nowMs + 86400000#)
+    laid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, {}, {}, {}, held, found.id)
+    check("kept day: known once laid out", laid.ok and KeptDayHas(held, found.id, n, fromMs))
+    relaid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, invalid, {}, invalid, held, found.id)
+    check("kept day: not laid out again", relaid.ok and FormatJson(laid.value) <> "" and FormatJson(relaid.value) = FormatJson(laid.value))
+    check("kept day: none past the hold", not KeptDayHas(held, found.id, n, held.untilMs))
+    check("kept day: none before it is built", not KeptDayHas(held, found.id, n + 100#, fromMs))
     kept.changed = false
     second = LineupFromSnapshot(smaller, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: the second build", second.ok)
