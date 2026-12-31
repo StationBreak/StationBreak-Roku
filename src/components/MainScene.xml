@@ -10,9 +10,13 @@
         <field id="syntheticLibrary" type="boolean" alias="live.syntheticLibrary" />
         <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
+    <!-- Instant Resume (#259): called when Home suspends the channel and when it comes back (sdk_instant_resume in the manifest). -->
+    <customization suspendhandler="customSuspend" />
+    <customization resumehandler="customResume" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DialogBeacon.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibraryHost.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
     <children>
         <LiveScene id="live" visible="false" />
         <SignInScene id="signin" />

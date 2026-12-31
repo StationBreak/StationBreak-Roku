@@ -7,25 +7,16 @@ Decisions and findings for the Roku certification must-haves that are not about 
 summaries of Roku's certification criteria and update posts, and from third-party write-ups. A person should read Roku's current certification criteria once before
 submission and check the points marked "unverified".
 
-## Instant Resume (#123, row 13): not required for this channel; not implemented
-- **Requirement (search summaries of Roku's certification criteria and the Spring 2026 update).** Apps in the **U.S. Roku Streaming Store that average more than
-  5 million streamed hours a month over the last three months** must implement Instant Resume, effective 1 October 2026 (unverified). The summaries also give:
-  certification test 4.14 ("implemented per the integration guide"), Roku OS 10.0 or later, devices with multi-core ARM processors, `sdk_instant_resume=1` in the
-  manifest, and that Roku OS may still remove a suspended app from memory so a relaunch is not guaranteed (all unverified). The Fall 2026 post repeats the threshold
-  under "effective immediately"; sources disagree on whether that is a second change (unverified); either date gives the same answer here.
-- **Decision: skip it.** StationBreak is a private-server channel with no store-wide streaming figure near that threshold, so the requirement does not apply.
-  Nothing in `src/` or `src/manifest` mentions Instant Resume (no `sdk_instant_resume`, no suspend or lifecycle handling: `main.bs` only handles screen close,
-  input and exit requests; the `resume` matches in `src/` are playback pause/resume and Jellyfin resume points, not this feature). Revisit if the channel is ever
-  published at a scale that crosses the threshold.
-- **What it would take, and what must never be persisted.** What survives a relaunch today: the session (`SessionStore`) and the viewer's channel choices
-  (`ViewerChoices`); what does not: the tuned channel and any time-shift offset. The live position comes from the clock, so a resume would put the viewer at "now".
-  The work would be the manifest key and suspend/resume handling designed from Roku's integration guide (not read). **Persist only the tuned channel key (a
-  position at most) in the registry. Never persist, put on a new node field or log the `ContentNode`, its `HttpHeaders` (the token is in `Authorization`), the
-  playback or subtitle URL, the `PlaySessionId` or `m.global.session`.** On resume, read the token from `SessionStore` as today and rebuild the URL through
-  `PlaybackWhatNow` and `PlaybackContent` (the schedule has moved on); treat a revoked token as SessionExpired. A suspended process also keeps the token in memory,
-  which is not new storage.
-- **Related:** Continue Watching does not apply: a live, schedule-driven channel has no per-title progress to continue, and the Fall 2026 update's extension of it to
-  non-U.S. apps above 1 million hours a month would not reach this channel either.
+## Instant Resume (#123 row 13, #259): implemented for relaunch, not for certification
+Certification requires it only of far larger channels. It is here because a relaunch could not count on `cachefs:/` for the library (#259), and Instant Resume keeps
+the running channel, its library and lineup included, in memory after Home (https://developer.roku.com/dev/docs/instant-resume).
+
+- **What it is:** `sdk_instant_resume=1` and `run_as_process=1` in the manifest; `MainScene` declares the suspend and resume handlers. Suspending stops playback, its
+  reports and the refresh. Resuming tunes what is on now (a paused place first), rebuilds the lineup and signals `AppResumeComplete`.
+- **What it does not cover:** a reboot, the channel's own Exit, and Roku closing a suspended channel to free memory. Each is a cold launch, which opens from
+  `cachefs:/` only if the files are still there.
+- **Not persisted:** nothing new. The token stays in memory with the process, as while running.
+- **To check on a device:** that a sideloaded build suspends at all, how long it stays suspended, and the sign-out question and pickers across a resume.
 
 ## Fall 2026 rules that touch this channel (search summaries; unverified against Roku's text)
 - **No use of Roku devices, connections or bandwidth for anything unrelated to the app's own function.** Every request the channel builds goes to the viewer's chosen

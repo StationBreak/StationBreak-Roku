@@ -4417,6 +4417,51 @@ jellyfinSection(
   174,
 );
 
+// 7w. Instant Resume (#259), pinned in the source: SceneGraph does not run headless, so a device run covers the behaviour.
+section("7w instant resume", () => {
+  const read = (...parts) =>
+    fs.readFileSync(path.join(root, "src", ...parts), "utf-8");
+  const manifest = read("manifest");
+  record(
+    "the manifest asks for Instant Resume, with the state kept in memory",
+    /^sdk_instant_resume=1$/m.test(manifest) &&
+      /^run_as_process=1$/m.test(manifest),
+    "src/manifest",
+  );
+  const xml = read("components", "MainScene.xml");
+  const main = read("components", "MainScene.bs");
+  record(
+    "MainScene hands suspend and resume to the live scene and signals AppResumeComplete",
+    xml.includes('<customization suspendhandler="customSuspend" />') &&
+      xml.includes('<customization resumehandler="customResume" />') &&
+      main.includes('m.live.callFunc("suspendApp")') &&
+      main.includes('m.live.callFunc("resumeApp")') &&
+      main.includes('m.top.signalBeacon("AppResumeComplete")'),
+    "components/MainScene",
+  );
+  const live = read("components", "LiveScene.bs");
+  const body = (name) =>
+    new RegExp(`^sub ${name}\\(\\)([\\s\\S]*?)^end sub`, "m").exec(live)?.[1] ??
+    "";
+  const suspend = body("suspendApp");
+  const resume = body("resumeApp");
+  record(
+    "suspending stops the picture, its reports and the refresh, and keeps the library and lineup",
+    suspend.includes("leaveStream()") &&
+      suspend.includes("stopRefresh()") &&
+      body("leaveStream").includes("stopStream()") &&
+      !/dropLineup|newAttempt|endSession|\.snapshot/.test(suspend + resume),
+    "suspendApp",
+  );
+  record(
+    "resuming tunes what is on now and rebuilds, without loading the library",
+    resume.includes("emitTuned()") &&
+      resume.includes("rebuildModel(0#)") &&
+      !/beginLibrary|startLibraryLoad|beginSnapshot/.test(resume),
+    "resumeApp",
+  );
+});
+
 // 4zf. The event that ends the channel (main.bs): app/ExitRequest.bs, pure.
 jellyfinSection(
   "4zf exit request",
@@ -8674,10 +8719,13 @@ section("6q component script closure", () => {
       ]) &&
       ordered(subOf(scene, "onGuideAction"), [
         'action.kind = "exit"',
+        "leaveStream()",
+        "m.top.exitRequested = true",
+      ]) &&
+      ordered(subOf(scene, "leaveStream"), [
         "cancelDead()",
         'm.blockTimer.control = "stop"',
         "stopStream()",
-        "m.top.exitRequested = true",
       ]) &&
       ordered(subOf(scene, "playItem"), [
         "airChannelId = invalid",
@@ -9013,7 +9061,7 @@ section("6q component script closure", () => {
         at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) > -1 &&
         at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) <
           at("m.pendingLink = invalid", lineup) &&
-        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
+        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost or m\.retune\s+m\.retune = false\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
           lineup,
         ) &&
         at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
@@ -9028,8 +9076,11 @@ section("6q component script closure", () => {
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
-        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+        /action\.kind = "exit"\s+leaveStream\(\)\s+m\.top\.exitRequested = true/.test(
           fnBody("onGuideAction"),
+        ) &&
+        /cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)/.test(
+          fnBody("leaveStream"),
         ) &&
         /m\.launchPlaceDone = false\s+m\.linkSeen = false/.test(
           fnBody("endSession"),
@@ -9044,7 +9095,8 @@ section("6q component script closure", () => {
         count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
         count(/m\.placeKept = false/g) === 2 &&
         count(/m\.leaving = true/g) === 1 &&
-        count(/m\.leaving = false/g) === 1 &&
+        // Set back at init and on resume from suspension (Instant Resume).
+        count(/m\.leaving = false/g) === 2 &&
         count(/PausedPlaceStopClears\(/g) === 1 &&
         count(/clearPlace\(\)/g) >= 6 &&
         !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
@@ -9195,7 +9247,7 @@ section("6q component script closure", () => {
           mainSource,
         ) &&
         !/msg\.getData\(\) = true/.test(mainSource) &&
-        /stopStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
+        /leaveStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
           exitBranch,
         ) &&
         (scene.match(/m\.top\.exitRequested = true/g) || []).length === 1
@@ -10738,6 +10790,7 @@ const sectionWeights = {
   "4ze paused place": 4,
   "4zd last channel": 1,
   "4zk kept library": 3,
+  "7w instant resume": 1,
   "4zl stan screens": 1,
   "4zl16 font node": 1,
   "4zl17 task shells": 1,

@@ -176,6 +176,7 @@ sub init()
     m.placeKept = false
     m.placeJoined = invalid
     m.leaving = false
+    m.retune = false
     m.linkSeen = false
     m.launchPlaceDone = false
     m.pauseOnPlay = false
@@ -485,7 +486,8 @@ sub onLineup(event as object)
         end if
         m.launchPlaceDone = true
     end if
-    if previous = invalid or lost
+    if previous = invalid or lost or m.retune
+        m.retune = false
         showChannelCard()
         emitTuned()
         ' The guide may be open over a rebuild (a channel switched off on its About sheet): no banner over it.
@@ -2723,18 +2725,60 @@ sub onGuideAction(event as object)
         ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
         m.top.signOutRequested = true
     else if action.kind = "exit"
-        stopReporting()
-        cancelDead()
-        m.blockTimer.control = "stop"
-        ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
-        m.leaving = true
-        ' A step still inside the save throttle is saved now, so leaving does not lose it (savePlaceNow only saves a paused transport).
-        m.placeTimer.control = "stop"
-        savePlaceNow()
-        stopStream()
+        leaveStream()
         m.top.exitRequested = true
         JfDebugTrace("scene:exit:set", invalid, 0)
     end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- leave, suspend and resume
+
+' The picture and its reports end because the channel is left (Exit) or suspended (Home).
+sub leaveStream()
+    stopReporting()
+    cancelDead()
+    m.blockTimer.control = "stop"
+    ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
+    m.leaving = true
+    ' A step still inside the save throttle is saved now, so leaving does not lose it (savePlaceNow only saves a paused transport).
+    m.placeTimer.control = "stop"
+    savePlaceNow()
+    stopStream()
+end sub
+
+' Instant Resume (#259): Roku keeps the suspended channel in memory, the library and the lineup with it, so a relaunch after Home opens without loading either.
+' Nothing may play or poll meanwhile. Roku may still close a suspended channel when another needs the memory: that relaunch is a cold one.
+sub suspendApp()
+    ' closeGuide takes the focus: only a guide that is open, so a question of the scene above keeps it.
+    if m.guideOpen then closeGuide()
+    closeChannels()
+    closeInfo()
+    m.settleTimer.control = "stop"
+    m.tickTimer.control = "stop"
+    stopRefresh()
+    cancelSyncNow()
+    leaveStream()
+end sub
+
+' Back from suspension: the clock has moved on, so the channel is tuned again at what is on now (a paused place first, as at launch) and the lineup rebuilt.
+sub resumeApp()
+    m.leaving = false
+    m.offsetMinutes = clockOffsetMinutes()
+    m.guide.utcOffsetMinutes = m.offsetMinutes
+    m.tickTimer.control = "start"
+    ' Anything not yet on air (sign-in, a first sync, a failure card) carries on as it was.
+    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid
+        return
+    end if
+    armRefresh()
+    if m.channel <> invalid
+        ' A lineup too old to say what is on tunes when the rebuild arrives (onLineup).
+        m.retune = GuideWhatsOn(m.channel, clockNowMs()) = invalid
+        launchPlace()
+        showChannelCard()
+        emitTuned()
+    end if
+    rebuildModel(0#)
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- channels

@@ -103,6 +103,21 @@ sub onChangeServerRequested()
     m.signin.callFunc("changeServer")
 end sub
 
+' Instant Resume (#259). Only the live screen plays or polls; the sign-in and library screens stay as they are.
+sub customSuspend(arg as object)
+    if m.live.visible then m.live.callFunc("suspendApp")
+end sub
+
+' A relaunch of the suspended channel. Roku hands the launch's deep link here, not as an roInputEvent, and wants AppResumeComplete once the screen is back.
+sub customResume(arg as object)
+    if m.live.visible
+        m.live.callFunc("resumeApp")
+        link = DeepLinkFrom(arg.lookup("launchParams"))
+        if link <> invalid then m.top.deepLink = link
+    end if
+    m.top.signalBeacon("AppResumeComplete")
+end sub
+
 ' Back on the server screen opened by Change server returns to the screen it came from.
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press or key <> "back" or not m.changingServer
