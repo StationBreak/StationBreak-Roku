@@ -307,7 +307,7 @@ sub testOneStarter()
     check("the first day starts at 06:00 local", days[0].startMs = midnight - 86400000# + 21600000#)
     check("every day is a contiguous cover", contiguousDay(days[0]) and contiguousDay(days[1]))
     check("a programme airs in the window", LineupFromSnapshotHasProgramme(days))
-    relaid = LineupFromSnapshotDays(settings, again.dayItems, first, last, fromMs, toMs, 64, { truncated: false })
+    again = LineupFromSnapshotDays(settings, again.dayItems, first, last, fromMs, toMs, 64, { truncated: false })
     check("determinism: the same days", FormatJson(again.value) = FormatJson(days))
     ' Only a handful of blocks: the cut is a slate, and says so.
     cutStats = { truncated: false }
