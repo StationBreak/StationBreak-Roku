@@ -1,0 +1,47 @@
+' A held Up or Down (Fire: HeldFlip.kt, #430). A Roku remote sends a press and a release and no repeats, so the scene repeats the step on a
+' Timer between the two. Pure; headless-tested.
+
+' Seconds from the press to the second step, and between the steps after it (Fire: LiveTimings.kt flipRepeatDelay, flipRepeatEvery).
+function HeldKeyDelay() as float
+    return 0.4
+end function
+
+function HeldKeyFlipEvery() as float
+    return 0.25
+end function
+
+function HeldKeyNew() as object
+    return { key: "", due: false }
+end function
+
+' The settle fell due. True: tune now. While a key is down nothing is tuned; the tune waits for the release.
+function HeldKeySettled(held as object) as boolean
+    if held.key = "" then return true
+    held.due = true
+    return false
+end function
+
+' A new step: a settle held over from the last one no longer stands, this step has its own.
+sub HeldKeyStepped(held as object)
+    held.due = false
+end sub
+
+' What a key event means while a key is held: "swallow" (a repeat of the held key, from a remote that sends them: the Timer sets the pace),
+' "release" (it came up), "end" (another press, which shows a release was lost) or "pass" (nothing to do with a hold).
+function HeldKeyAction(held as object, key as string, press as boolean) as string
+    if held.key = "" then return "pass"
+    if key = held.key
+        if press then return "swallow"
+        return "release"
+    end if
+    if press then return "end"
+    return "pass"
+end function
+
+' The hold ends (the release, or anything that takes the keys away). True: a tune was waiting for it.
+function HeldKeyEnd(held as object) as boolean
+    due = held.due
+    held.key = ""
+    held.due = false
+    return due
+end function

@@ -5968,6 +5968,46 @@ section("6v first channel", () => {
   );
 });
 
+// 6w. A held Up or Down on live TV: the pure state (ui/HeldKey.bs) and, as source pins, the scene's use of it.
+section("6w held key", () => {
+  runSetupBrs(
+    "held key",
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "LiveScene.brs"),
+        "utf-8",
+      );
+      const subs = ["onSettled", "startHold", "onHeld", "endHold"].map(
+        (name) =>
+          source.match(
+            new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+          )[0],
+      );
+      return [
+        path.join(staging, "source", "ui", "HeldKey.brs"),
+        writeCut("heldkey.subs.brs", subs.join("\n") + "\n"),
+        path.join(root, "tests", "heldkey.test.brs"),
+      ];
+    },
+    (ran) => ran === 16,
+  );
+  const scene = fs.readFileSync(
+    path.join(root, "src", "components", "LiveScene.bs"),
+    "utf-8",
+  );
+  record(
+    "held key: Up and Down hold, a press or the release ends it, and nothing tunes while it is down",
+    /HeldKeyAction\(m\.held, key, press\)\s+if held = "swallow" then return true\s+if held = "release" or held = "end" then endHold\(\)\s+if held = "release" then return true/.test(
+      scene,
+    ) &&
+      /flip\(key\)\s+if m\.channel <> invalid then startHold\(key\)/.test(
+        scene,
+      ) &&
+      /if HeldKeySettled\(m\.held\) then emitTuned\(\)/.test(scene) &&
+      /not m\.top\.isInFocusChain\(\)\s+endHold\(\)/.test(scene),
+  );
+});
+
 // 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
 section("6k deep link", () => {
   try {
@@ -10787,6 +10827,7 @@ const sectionWeights = {
   "6d result gate": 1,
   "6k deep link": 1,
   "6v first channel": 1,
+  "6w held key": 1,
   "6m playback subtitles": 1,
   "6n playback info": 2,
   "6o playback info wiring": 1,

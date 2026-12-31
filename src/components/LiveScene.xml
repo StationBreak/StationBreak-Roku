@@ -52,6 +52,7 @@
     <script type="text/brightscript" uri="pkg:/source/playback/StandInRun.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LogoModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/HeldKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
@@ -167,6 +168,7 @@
         </Group>
         <Timer id="cheerTimer" repeat="false" duration="1.5" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
+        <Timer id="holdTimer" repeat="false" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="deadTimer" repeat="false" duration="3" />
         <Timer id="standInTimer" repeat="false" duration="300" />
