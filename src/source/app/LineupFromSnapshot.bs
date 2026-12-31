@@ -150,10 +150,7 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
         end if
         day = built.value
         if pool = invalid then pool = day.pool
-        if hold <> invalid
-            day.n = n
-            day.blocks = KeptDayBlocks(hold, channelId, day)
-        end if
+        if hold <> invalid then day.blocks = KeptDayBlocks(hold, channelId, day)
         days.push({
             n: n,
             startMs: day.startMs,

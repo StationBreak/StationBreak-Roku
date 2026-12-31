@@ -307,7 +307,7 @@ sub testOneStarter()
     check("the first day starts at 06:00 local", days[0].startMs = midnight - 86400000# + 21600000#)
     check("every day is a contiguous cover", contiguousDay(days[0]) and contiguousDay(days[1]))
     check("a programme airs in the window", LineupFromSnapshotHasProgramme(days))
-    again = LineupFromSnapshotDays(settings, again.dayItems, first, last, fromMs, toMs, 64, { truncated: false })
+    relaid = LineupFromSnapshotDays(settings, again.dayItems, first, last, fromMs, toMs, 64, { truncated: false })
     check("determinism: the same days", FormatJson(again.value) = FormatJson(days))
     ' Only a handful of blocks: the cut is a slate, and says so.
     cutStats = { truncated: false }
@@ -744,17 +744,21 @@ sub testKeptLineup()
     kept.changed = false
     relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
-    held = { rows: kept.rows, stamp: "", untilMs: nowMs + 86400000# }
-    channelId = first.value.channels[0].id
-    day = first.value.channels[0].days[0]
-    key = ""
-    for each row in kept.rows
-        if startsWith(row, channelId + "|") then key = row
+    ' A kept day is not laid out: built again with no film groups or weights to lay one out with, it still airs.
+    found = starterFor(snapshot, catalog.recipes[0], true)
+    items = {}
+    for each entry in snapshot.items
+        items[entry.id] = entry
     end for
-    number = Val(key.split("|")[1])
-    check("kept lineup: a kept day is known before it is laid out", key <> "" and KeptDayHas(held, channelId, number, day.startMs))
-    check("kept lineup: a day past the hold is not", not KeptDayHas(held, channelId, number, held.untilMs))
-    check("kept lineup: a day never built is not", not KeptDayHas(held, channelId, number + 100#, day.startMs))
+    n = first.value.channels[0].days[0].n
+    fromMs = first.value.channels[0].days[0].startMs
+    held = KeptDaysHold({ rows: {}, stamp: "" }, found, items, nowMs, nowMs + 86400000#)
+    laid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, {}, {}, {}, held, found.id)
+    check("kept day: known once laid out", laid.ok and KeptDayHas(held, found.id, n, fromMs))
+    relaid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, invalid, {}, invalid, held, found.id)
+    check("kept day: not laid out again", relaid.ok and FormatJson(laid.value) <> "" and FormatJson(relaid.value) = FormatJson(laid.value))
+    check("kept day: none past the hold", not KeptDayHas(held, found.id, n, held.untilMs))
+    check("kept day: none before it is built", not KeptDayHas(held, found.id, n + 100#, fromMs))
     kept.changed = false
     second = LineupFromSnapshot(smaller, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: the second build", second.ok)

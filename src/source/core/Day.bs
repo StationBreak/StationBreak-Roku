@@ -57,8 +57,8 @@ function SchedSeedN(seed as object, n as double) as dynamic
     return EpochSeed(seed, SchedWholeText(n))
 end function
 
-' The part of a day that is cheap to work out, and all a kept day (app/KeptDays.bs) needs: when it runs and its pool. { ok: true, value: { startMs,
-' endMs, pool } } or the refusal SchedBuildDay would give.
+' The part of a day that is cheap to work out, and all a kept day (app/KeptDays.bs) needs: its number, when it runs and its pool. { ok: true, value:
+' { n, startMs, endMs, pool } } or the refusal SchedBuildDay would give.
 function SchedDayFrame(settings as object, items as object, n as double, keeps as object) as object
     if items.count() >= SchedMaxItems()
         return SchedFail("Too many items")
@@ -83,7 +83,7 @@ function SchedDayFrame(settings as object, items as object, n as double, keeps a
         return built
     end if
     pool = SchedTrimWindow(built.value, n, keeps)
-    return SchedPass({ startMs: startMs, endMs: endMs, pool: pool })
+    return SchedPass({ n: n, startMs: startMs, endMs: endMs, pool: pool })
 end function
 
 ' Day `n` from `items` (day items, SchedDayItemOf), the settings (SchedSettingsOf's value), `films` (the film-to-collection map:
