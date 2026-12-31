@@ -4187,7 +4187,8 @@ section("4zl20 guide panel fetch", () => {
         );
       };
       const subs = [
-        ...cut("GuideOverlay.brs", ["askAboutRested"]),
+        ...cut("GuideOverlay.brs", ["askAboutRested", "onLogoReady"]),
+        ...cut("PanelLogo.brs", ["onSource", "onLoadStatus"]),
         ...cut("LiveScene.brs", [
           "onGuideRested",
           "stopGuideDetails",
@@ -4210,7 +4211,7 @@ section("4zl20 guide panel fetch", () => {
         path.join(root, "tests", "guidefetch.test.brs"),
       ];
     },
-    (ran) => ran === 11,
+    (ran) => ran === 15,
   );
 });
 

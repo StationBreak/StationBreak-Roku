@@ -112,5 +112,30 @@ sub main()
     onGuideRested()
     check("fetch: nothing is asked with no session", m.made = 0)
 
+
+    ' The logo (PanelLogo): the text title stays until the picture is on screen, and whenever there is none.
+    m.top = { source: "http://h/a", ready: false, visible: false, plated: false }
+    m.image = { uri: "", loadStatus: "loading", bitmapWidth: 100, bitmapHeight: 30 }
+    m.plate = {}
+    m.titleLogo = m.top
+    m.detailTitle = {}
+    onSource()
+    onLoadStatus()
+    onLogoReady()
+    check("logo: the title stays while it loads", not m.top.visible and m.detailTitle.visible and m.image.uri = "http://h/a")
+    m.image.loadStatus = "failed"
+    onLoadStatus()
+    onLogoReady()
+    check("logo: the title stays when it fails", not m.top.ready and m.detailTitle.visible)
+    m.image.loadStatus = "ready"
+    onLoadStatus()
+    onLogoReady()
+    check("logo: a loaded one replaces the title", m.top.ready and m.top.visible and not m.detailTitle.visible and m.image.width = 100)
+    m.top.source = ""
+    onSource()
+    onLoadStatus()
+    onLogoReady()
+    check("logo: none brings the title back, whatever still loads", not m.top.ready and not m.top.visible and m.detailTitle.visible)
+
     print "DONE " + m.ran.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
