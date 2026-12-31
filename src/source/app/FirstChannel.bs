@@ -1,0 +1,23 @@
+' The channel a sitting starts on when the viewer has chosen none (Fire's LiveChannel.choose, #375): anyone may be in the room, so little kids' channels are not preferred.
+' The lowest-numbered channel held to PG, else the lowest held to less than PG, else the lowest. `order` is in number order; invalid when it is empty. Needs Rating.bs.
+function FirstChannel(order as object) as dynamic
+    pg = RatingRank("PG")
+    best = invalid
+    bestGroup = 3
+    for each channel in order
+        rank = -1
+        identity = channel.lookup("identity")
+        if type(identity) = "roAssociativeArray" then rank = RatingRank(identity.lookup("ceiling"))
+        group = 2
+        if rank = pg
+            group = 0
+        else if rank >= 0 and rank < pg
+            group = 1
+        end if
+        if group < bestGroup
+            best = channel
+            bestGroup = group
+        end if
+    end for
+    return best
+end function
