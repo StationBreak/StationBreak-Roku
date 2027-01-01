@@ -322,6 +322,20 @@ sub Main()
     end function
     check("pools: a short write is not kept", not LineupKeptPoolsWrite(files, print1, { "3": [0, 2] }) and files.files.count() = 0)
     files.write = whole
+    ' A write that is not kept leaves the spare as it was, and a failed rename leaves none (#278).
+    LineupKeptPoolsWrite(files, print1, { "3": [7] })
+    spare = KeptSparePath(LineupKeptPoolsPath())
+    older = files.files[spare]
+    files.write = function(path as string, text as string) as boolean
+        m.files[path] = left(text, 10)
+        return true
+    end function
+    check("pools: a short write leaves the spare", not LineupKeptPoolsWrite(files, print1, { "3": [8] }) and files.files[spare] = older)
+    files.write = whole
+    files.failRename = true
+    check("pools: a failed rename leaves no spare", not LineupKeptPoolsWrite(files, print1, { "3": [9] }) and not files.files.doesExist(spare))
+    files.failRename = false
+    files.files.clear()
     check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
     ' The system takes the new file before anything else spares it: what is put back is the new one, not the file spared at launch (#278).
     KeptFilesSpare(files)

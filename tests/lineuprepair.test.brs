@@ -197,7 +197,7 @@ sub testKeptSuccessor(base as double)
     byId[other.id] = other
     day = { n: 7#, startMs: base, endMs: base + minutes(120), blocks: [block(0, 60, 3, base), block(60, 120, 1, base)] }
     made = { id: "c", entries: entriesOf([1, 3]) }
-    KeptDayBlocks(KeptDaysHold(kept, made, byId, base, base + minutes(1000)), "c", day)
+    KeptDayBlocks(KeptDaysHold(kept, made, byId, base), "c", day)
     KeptDaysNote(kept, snapshot, byId, invalid)
     check("kept successor: what matched each kept title is noted", kept.items.count() = 2 and kept.items[hid(1)][4] = "heat")
     ' The same film comes back under another ID.
@@ -210,7 +210,7 @@ sub testKeptSuccessor(base as double)
     byId[other.id] = other
     kept.successors = KeptDaysSuccessors(kept, snapshot, byId, invalid)
     check("kept successor: it is found", kept.successors.count() = 1)
-    hold = KeptDaysHold(kept, { id: "c", entries: entriesOf([2, 3]) }, byId, base, base + minutes(1000))
+    hold = KeptDaysHold(kept, { id: "c", entries: entriesOf([2, 3]) }, byId, base)
     shown = KeptDayBlocks(hold, "c", day)
     check("kept successor: it takes its own slot", hold.changed and shown[1].itemId = hid(2) and shown[1].startMs = base + minutes(60))
     KeptDaysNote(kept, snapshot, byId, invalid)
@@ -225,43 +225,39 @@ sub testKeptDays(base as double)
     kept = { rows: {}, items: {}, series: {}, stamp: "s1", changed: false }
     first = dayOf(base, [[0, 30, 1], [30, 60, 2], [60, 90, 3], [90, 180, 4]])
     made = { id: "c", entries: entriesOf([1, 2, 3, 4]) }
-    hold = KeptDaysHold(kept, made, items, base + minutes(10), base + minutes(1000))
+    hold = KeptDaysHold(kept, made, items, base + minutes(10))
     shown = KeptDayBlocks(hold, "c", first)
     check("the first build keeps the built day", hold.changed and ids(shown) = ids(first.blocks) and kept.rows.count() = 1)
 
     ' The library grew and the scheduler lays the day out anew: today still airs what was kept.
     other = dayOf(base, [[0, 30, 5], [30, 180, 6]])
-    hold = KeptDaysHold(kept, { entries: entriesOf([1, 2, 3, 4, 5, 6]) }, items, base + minutes(40), base + minutes(1000))
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 2, 3, 4, 5, 6]) }, items, base + minutes(40))
     shown = KeptDayBlocks(hold, "c", other)
     check("new titles wait for tomorrow", ids(shown) = ids(first.blocks) and not hold.changed)
     check("the kept times are the built ones", shown[3].startMs = base + minutes(90) and shown[3].endMs = base + minutes(180) and shown[0].mediaStartOffsetMs = 0#)
 
     ' Items 2 (on air at minute 40) and 3 (ahead) are gone.
-    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(40), base + minutes(1000))
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(40))
     shown = KeptDayBlocks(hold, "c", other)
     check("the block on air is kept", shown[1].itemId = hid(2))
     check("a gone block ahead is filled", hold.changed and shown[2].itemId <> invalid and shown[2].itemId <> hid(3))
     filled = ids(shown)
-    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100))
     check("the fill is kept", ids(KeptDayBlocks(hold, "c", other)) = filled and not hold.changed)
 
     ' A title the channel no longer allows before the curation is replaced; one the curation alone moved stays.
-    hold = KeptDaysHold(kept, { entries: entriesOf([1]), allowed: entriesOf([1, 4]) }, items, base, base + minutes(1000))
+    hold = KeptDaysHold(kept, { entries: entriesOf([1]), allowed: entriesOf([1, 4]) }, items, base)
     check("what the channel allows before the curation stays", ids(KeptDayBlocks(hold, "c", other)).instr(hid(4)) >= 0)
 
-    ' Tomorrow is not kept.
-    hold = KeptDaysHold({ rows: {}, stamp: "", changed: false }, made, items, base, base)
-    check("a day that starts at the next boundary is not kept", ids(KeptDayBlocks(hold, "c", other)) = ids(other.blocks) and hold.rows.count() = 0)
-
     ' The viewer's own channel is kept under the digest of its definitions.
-    hold = KeptDaysHold(kept, { entries: entriesOf([5, 6]), ownChannel: true }, items, base, base + minutes(1000))
+    hold = KeptDaysHold(kept, { entries: entriesOf([5, 6]), ownChannel: true }, items, base)
     check("an own channel has its own stamp", ids(KeptDayBlocks(hold, "c", other)) = ids(other.blocks) and hold.changed)
 
     files = {}
     io = fakeIo(files)
     check("nothing is kept before a write", KeptDaysRead(io, "k").rows.count() = 0)
     check("a write is read back", KeptDaysWrite(io, "k", kept) and same(KeptDaysRead(io, "k").rows, kept.rows))
-    hold = KeptDaysHold({ rows: KeptDaysRead(io, "k").rows, stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
+    hold = KeptDaysHold({ rows: KeptDaysRead(io, "k").rows, stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100))
     check("a kept day read from the file airs as it was", ids(KeptDayBlocks(hold, "c", other)) <> ids(other.blocks) and not hold.changed)
     check("another key keeps nothing", KeptDaysRead(io, "k2").rows.count() = 0)
     whole = io.write
