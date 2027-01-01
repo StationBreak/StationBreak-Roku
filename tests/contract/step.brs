@@ -3,9 +3,9 @@
 sub main()
     session = ContractSession()
     kept = invalid
-    for each run in ContractRuns()
+    for each one in ContractRuns()
         choice = { state: "absent", ids: [] }
-        if run.refresh
+        if one.refresh
             current = JfSnapshotBegin(session, choice, kept, ContractAtMs())
         else
             current = JfSnapshotStart(session, choice)
@@ -17,7 +17,7 @@ sub main()
                 print "ERROR plan " + plan.reason
                 return
             end if
-            if used = run.answers.count()
+            if used = one.answers.count()
                 print "NEXT " + plan.value.method
                 print "URL " + plan.value.url
                 for each name in plan.value.headers
@@ -25,7 +25,7 @@ sub main()
                 end for
                 return
             end if
-            answer = run.answers[used]
+            answer = one.answers[used]
             used = used + 1
             response = JfAnswerOf(answer.status, answer.body, invalid, plan.value.maxBodyBytes)
             result = JfParseAnswer(current.parser, response, current.args)
