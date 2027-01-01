@@ -1,0 +1,13 @@
+' The second half of tests/lineupfromsnapshot.test.brs, which holds the checks. Two halves, so that two CI shards share them: whole, they took most of the 80 minute job.
+sub main()
+    m.total = 0
+    m.failed = 0
+    testEmptyLineup()
+    testLeftovers()
+    testCuration()
+    testFilmSeries()
+    testHolds()
+    testBasis(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
+    testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

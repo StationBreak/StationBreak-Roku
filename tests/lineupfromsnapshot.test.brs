@@ -1070,31 +1070,6 @@ function countShared(keep as object, entries as object) as integer
     return shared
 end function
 
-sub main()
-    m.total = 0
-    m.failed = 0
-    testSnapshot()
-    testTitles()
-    testItemInfo()
-    testRefusals()
-    testOneStarter()
-    testNarrowedKidsRecipes()
-    testEmptyLineup()
-    testHousehold()
-    testKidHoldMemo()
-    testLineup()
-    testChoices()
-    testCustomChannels()
-    testLeftovers()
-    testCuration()
-    testFilmSeries()
-    testKeptLineup()
-    testHolds()
-    testBasis(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    testHeldEdit(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
-end sub
 
 ' 6c-3: what the stand-in is picked from (StandInPool.bs), kept by the engine run through its `keep` option: one entry per channel of the lineup, the channel's
 ' settings and the entries of its pool BY REFERENCE (the snapshot's own objects, not copies), and never part of the lineup itself.
