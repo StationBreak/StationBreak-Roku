@@ -70,8 +70,11 @@ async function setUp() {
   episode(1);
   episode(2);
   for (const dir of ["config", "cache"]) fs.mkdirSync(path.join(work, dir));
+  // As this user, so what the server writes can be removed afterwards without root.
+  const user = `${process.getuid()}:${process.getgid()}`;
   execFileSync("docker", [
-    ...["run", "-d", "--name", name, "-p", `127.0.0.1:${port}:8096`],
+    ...["run", "-d", "--name", name, "--user", user],
+    ...["-p", `127.0.0.1:${port}:8096`],
     ...["-v", `${work}/config:/config`, "-v", `${work}/cache:/cache`],
     ...["-v", `${media}:/media`, image],
   ]);
