@@ -748,14 +748,28 @@ sub startKeptTune()
     session = m.global.session
     serverId = session.lookup("serverId")
     userId = session.lookup("userId")
-    if m.firstSync or m.linkSeen or serverId = invalid or userId = invalid then return
+    ' Debug builds: tune:kept says whether the record started playback, and if not why, as a fixed word (#278).
+    if m.firstSync or m.linkSeen or serverId = invalid or userId = invalid
+        JfDebugTrace("tune:kept", { reason: "skipped" }, invalid)
+        return
+    end if
     stamp = CreateObject("roRegistrySection", FamilyLockSectionName()).Read("lock")
     lineup = KeptTuneDecode(CreateObject("roRegistrySection", KeptTuneSectionName()).Read("tune"), serverId, userId, stamp)
-    if lineup = invalid then return
+    if lineup = invalid
+        JfDebugTrace("tune:kept", { reason: "norecord" }, invalid)
+        return
+    end if
     order = GuideFlipOrder(lineup)
     channel = SittingChannel(order, lineup, LastChannelStoreLoad(serverId, userId))
-    if channel = invalid then return
-    if GuideWhatsOn(channel, clockNowMs()) = invalid then return
+    if channel = invalid
+        JfDebugTrace("tune:kept", { reason: "nochannel" }, invalid)
+        return
+    end if
+    if GuideWhatsOn(channel, clockNowMs()) = invalid
+        JfDebugTrace("tune:kept", { reason: "outofdate" }, invalid)
+        return
+    end if
+    JfDebugTrace("tune:kept", { reason: "tuned" }, invalid)
     m.keptTune = true
     m.lineup = lineup
     m.order = order
