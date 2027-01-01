@@ -308,6 +308,21 @@ sub Main()
     check("pools: another fingerprint misses", LineupKeptPoolsRead(files, print1 + "x") = invalid and LineupKeptPoolsRead(files, invalid) = invalid and not LineupKeptPoolsWrite(files, invalid, {}))
     files.files[LineupKeptPoolsPath()] = left(files.files[LineupKeptPoolsPath()], 20)
     check("pools: a cut-short file is a miss", LineupKeptPoolsRead(files, print1) = invalid)
+    check("pools: why it missed", KeptWhyMissed(files, LineupKeptPoolsPath()) = "unparsed")
+    files.files[LineupKeptPoolsPath()] = ""
+    check("pools: an empty file says so", KeptWhyMissed(files, LineupKeptPoolsPath()) = "empty")
+    files.files.delete(LineupKeptPoolsPath())
+    check("pools: no file says so", KeptWhyMissed(files, LineupKeptPoolsPath()) = "absent")
+    whole = files.write
+    ' A full cachefs: takes part of the text and says it went well (#278).
+    files.write = function(path as string, text as string) as boolean
+        m.files[path] = left(text, 10)
+        return true
+    end function
+    check("pools: a short write is not kept", not LineupKeptPoolsWrite(files, print1, { "3": [0, 2] }) and files.files.count() = 0)
+    files.write = whole
+    check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
+    check("pools: nothing is left staged", not files.files.doesExist(KeptStagedPath(LineupKeptPoolsPath())))
     SnapshotCacheFileClear(files)
     check("pools: sign-out clears the file", files.files.count() = 0)
     check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))

@@ -7,8 +7,7 @@
 ' size first, then decoded against the key (account and libraries); its lists then go through the same builder as a walk (JfSnapBuild, PoolSnapshotOf). A file that fails any of that
 ' is deleted and read as a miss.
 '
-' WRITES. The text goes to a second file that is renamed over the first (ifFileSystem.Rename fails when the target exists, so the old file is deleted first): a write cut short never
-' leaves a half file under the real name; a failure after the delete leaves no file, which is a miss. A walk that read what the file already holds writes nothing (as Fire's stay-current
+' WRITES. KeptFileReplace: a write cut short never leaves a half file under the real name; a failure after the delete leaves no file, which is a miss. A walk that read what the file already holds writes nothing (as Fire's stay-current
 ' leaves unchanged rows alone), so it never passes through that gap, until the file's saved time is a day old: the next refresh asks the server for what changed since then.
 
 ' The kept lists for `key`, or { ok: false, why } (no file, evicted, too big, another account or choice, not exactly what was written). A file that is there and fails is deleted.
@@ -66,20 +65,5 @@ function SnapshotCacheFileWrite(io as object, key as dynamic, savedAtMs as dynam
             end if
         end if
     end if
-    staged = SnapshotCacheNewPath()
-    if io.exists(staged)
-        io.remove(staged)
-    end if
-    if not io.write(staged, text) or io.size(staged) <= 0
-        io.remove(staged)
-        return false
-    end if
-    if io.exists(path)
-        io.remove(path)
-    end if
-    if not io.rename(staged, path)
-        io.remove(staged)
-        return false
-    end if
-    return true
+    return KeptFileReplace(io, path, text)
 end function

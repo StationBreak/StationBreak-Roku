@@ -171,10 +171,9 @@ function LineupKeptPoolsRead(io as object, fingerprint as dynamic) as dynamic
     return root.pools
 end function
 
-' A cut-short write does not parse, so it reads as a miss.
 function LineupKeptPoolsWrite(io as object, fingerprint as dynamic, pools as object) as boolean
     if fingerprint = invalid
         return false
     end if
-    return io.write(LineupKeptPoolsPath(), FormatJson({ fp: fingerprint, pools: pools }))
+    return KeptFileReplace(io, LineupKeptPoolsPath(), FormatJson({ fp: fingerprint, pools: pools }))
 end function

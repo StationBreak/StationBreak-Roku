@@ -108,6 +108,16 @@ function fakeIo(files as object) as object
         write: function(path as string, text as string) as boolean
             m.files[path] = text
             return true
+        end function,
+        size: function(path as string) as integer
+            return len(m.files[path])
+        end function,
+        remove: function(path as string) as boolean
+            return m.files.delete(path)
+        end function,
+        rename: function(fromPath as string, toPath as string) as boolean
+            m.files[toPath] = m.files[fromPath]
+            return m.files.delete(fromPath)
         end function
     }
 end function

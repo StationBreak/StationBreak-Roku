@@ -27,6 +27,46 @@ function KeptDaysPath() as string
     return "cachefs:/stationbreak-days.json"
 end function
 
+' Where a kept file is written before it takes the real name.
+function KeptStagedPath(path as string) as string
+    return path.Replace(".json", ".new")
+end function
+
+' Puts `text` in the kept file `path`, whole or not at all: written beside it, checked, then renamed over it (ifFileSystem.Rename fails when
+' the target exists, so the old file is deleted first). A full cachefs:/ can leave a short file, and a file that is there but does not
+' parse reads as nothing kept on every later launch (#278). False when it is not kept.
+function KeptFileReplace(io as object, path as string, text as string) as boolean
+    if text = ""
+        return false
+    end if
+    staged = KeptStagedPath(path)
+    if io.exists(staged)
+        io.remove(staged)
+    end if
+    ' Bytes are at least characters, so a smaller file is a short one.
+    if not io.write(staged, text) or io.size(staged) < len(text)
+        io.remove(staged)
+        return false
+    end if
+    if io.exists(path)
+        io.remove(path)
+    end if
+    if not io.rename(staged, path)
+        io.remove(staged)
+        return false
+    end if
+    return true
+end function
+
+' Why a kept file that should have served did not, as a word for the debug trace: "absent", "empty", "unparsed" or "other" (it parses, for
+' other inputs).
+function KeptWhyMissed(io as object, path as string) as string
+    if not io.exists(path) then return "absent"
+    if io.size(path) <= 0 then return "empty"
+    if type(ParseJson(io.read(path))) <> "roAssociativeArray" then return "unparsed"
+    return "other"
+end function
+
 ' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename, CopyFile) with ReadAsciiFile and WriteAsciiFile.
 function SnapshotCacheDeviceIo() as object
     return {
@@ -122,9 +162,9 @@ sub SnapshotCacheFileClear(io as object)
         spare = KeptSparePath(path)
         if io.exists(spare) then io.remove(spare)
     end for
-    for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath(), KeptDaysPath()]
-        if io.exists(path)
-            io.remove(path)
-        end if
+    for each path in KeptSparedPaths()
+        for each file in [path, KeptStagedPath(path)]
+            if io.exists(file) then io.remove(file)
+        end for
     end for
 end sub

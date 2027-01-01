@@ -743,6 +743,7 @@ sub testKeptLineup()
     ' A relaunch: every day is kept, so none is laid out again, and what airs is the same.
     kept.changed = false
     relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: a rebuild lays no day out", relaunch.ok and first.value.stats.laidOut > 0 and relaunch.value.stats.laidOut = 0)
     check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
     ' A kept day is not laid out: built again with no film groups or weights to lay one out with, it still airs.
     found = starterFor(snapshot, catalog.recipes[0], true)

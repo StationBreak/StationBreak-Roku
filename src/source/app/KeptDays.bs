@@ -31,9 +31,8 @@ function KeptDaysRead(io as object, key as string) as object
     return { rows: {}, items: {}, series: {} }
 end function
 
-' A cut-short write does not parse, so it reads as nothing kept.
 function KeptDaysWrite(io as object, key as string, kept as object) as boolean
-    return io.write(KeptDaysPath(), FormatJson({ v: 1, key: key, rows: kept.rows, items: kept.items, series: kept.series }))
+    return KeptFileReplace(io, KeptDaysPath(), FormatJson({ v: 1, key: key, rows: kept.rows, items: kept.items, series: kept.series }))
 end function
 
 ' One item's signal as core/ReIdMatch.bs reads it, from a snapshot item and its details.
