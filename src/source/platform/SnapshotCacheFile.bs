@@ -39,6 +39,7 @@ end function
 ' THE SPARE TAKES THE NEW TEXT BEFORE THE RENAME. A spare made from the older file must not outlive the write: the system can take the new file
 ' before it is spared, and KeptFilesRestore would then put the older one back, for this run and every later one (stick run, #278). Only once the
 ' staged write is checked. A failed rename leaves the spare: the old file is gone by then, so it is the one way this run still has the data.
+' False means only that the file is not in cachefs:/; the reads may still serve the new text from the spare. Callers only trace it.
 function KeptFileReplace(io as object, path as string, text as string) as boolean
     if text = ""
         return false
