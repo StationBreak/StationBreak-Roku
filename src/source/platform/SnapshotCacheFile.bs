@@ -34,7 +34,9 @@ end function
 
 ' Puts `text` in the kept file `path`, whole or not at all: written beside it, checked, then renamed over it (ifFileSystem.Rename fails when
 ' the target exists, so the old file is deleted first). A full cachefs:/ can leave a short file, and a file that is there but does not
-' parse reads as nothing kept on every later launch (#278). False when it is not kept.
+' parse reads as nothing kept on every later launch (#278).
+' True when this run can still serve `text`: it is in cachefs:/, or, after a failed rename, in the spare, which the reads and KeptFilesRestore use.
+' Only the file in cachefs:/ can reach a later launch.
 '
 ' THE SPARE TAKES THE NEW TEXT BEFORE THE RENAME. A spare made from the older file must not outlive the write: the system can take the new file
 ' before it is spared, and KeptFilesRestore would then put the older one back, for this run and every later one (stick run, #278). Only once the
@@ -55,15 +57,15 @@ function KeptFileReplace(io as object, path as string, text as string) as boolea
     spare = KeptSparePath(path)
     if io.exists(spare) then io.remove(spare)
     ' Not one cut short: a short spare is none.
-    if not io.write(spare, text) or io.size(spare) < len(text)
-        io.remove(spare)
-    end if
+    spared = io.write(spare, text)
+    if spared then spared = io.size(spare) >= len(text)
+    if not spared then io.remove(spare)
     if io.exists(path)
         io.remove(path)
     end if
     if not io.rename(staged, path)
         io.remove(staged)
-        return false
+        return spared
     end if
     return true
 end function
