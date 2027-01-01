@@ -333,8 +333,19 @@ sub Main()
     check("pools: a short write leaves the spare", not LineupKeptPoolsWrite(files, print1, { "3": [8] }) and files.files[spare] = older)
     files.write = whole
     files.failRename = true
-    check("pools: a failed rename is served by the spare", not LineupKeptPoolsWrite(files, print1, { "3": [9] }) and LineupKeptPoolsRead(files, print1).lookup("3")[0] = 9)
+    check("pools: a failed rename is served by the spare", LineupKeptPoolsWrite(files, print1, { "3": [9] }) and LineupKeptPoolsRead(files, print1).lookup("3")[0] = 9)
     files.failRename = false
+    ' A spare that cannot be written, then a failed rename: nothing is left to serve, and the answer says so.
+    files.files.clear()
+    files.write = function(path as string, text as string) as boolean
+        if left(path, 5) = "tmp:/" then return false
+        m.files[path] = text
+        return true
+    end function
+    files.failRename = true
+    check("pools: a failed spare and rename keep nothing", not LineupKeptPoolsWrite(files, print1, { "3": [9] }) and LineupKeptPoolsRead(files, print1) = invalid and files.files.count() = 0)
+    files.failRename = false
+    files.write = whole
     files.files.clear()
     check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
     ' The system takes the new file before anything else spares it: what is put back is the new one, not the file spared at launch (#278).
@@ -367,7 +378,7 @@ sub Main()
     check("file: a failed write keeps nothing and leaves nothing", SnapshotCacheFileWrite(io, key, 1#, raw) = false and io.files.count() = 0)
     io = fakeIo()
     io.failRename = true
-    check("file: a failed rename leaves no half file", SnapshotCacheFileWrite(io, key, 1#, raw) = false and cachedCount(io) = 0)
+    check("file: a failed rename leaves no half file, only the spare", SnapshotCacheFileWrite(io, key, 1#, raw) = true and cachedCount(io) = 0 and io.files.count() = 1 and io.files.doesExist(KeptSparePath(SnapshotCachePath())))
     io = fakeIo()
     io.files[SnapshotCacheNewPath()] = "left over"
     check("file: a left-over staged file does not get in the way", SnapshotCacheFileWrite(io, key, 1#, raw) = true and cachedCount(io) = 1)
