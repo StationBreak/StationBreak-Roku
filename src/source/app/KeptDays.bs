@@ -126,9 +126,10 @@ sub KeptDaysNote(kept as object, snapshot as object, items as object, details as
     kept.series = series
 end sub
 
-' The hold for one channel's days. `made` is LineupFromSnapshot's channel (entries, and allowed before the curation), `items` the snapshot's by ID. Days that start at or
-' after `untilMs` are tomorrow's: they are not kept.
-function KeptDaysHold(kept as object, made as object, items as object, nowMs as double, untilMs as double) as object
+' The hold for one channel's days. `made` is LineupFromSnapshot's channel (entries, and allowed before the curation), `items` the snapshot's by ID. Every day built is kept,
+' also tomorrow's when the guide window reaches it before 06:00, or each relaunch would lay it out again (#278). The caller's `key` names the broadcast day, so at 06:00
+' all of it is dropped and tomorrow is built from the library as it stands then.
+function KeptDaysHold(kept as object, made as object, items as object, nowMs as double) as object
     live = {}
     for each entry in made.entries
         live[entry.id] = true
@@ -148,7 +149,7 @@ function KeptDaysHold(kept as object, made as object, items as object, nowMs as 
     end for
     stamp = ""
     if made.lookup("ownChannel") = true then stamp = kept.stamp
-    return { rows: kept.rows, stamp: stamp, live: live, successors: successors, admitted: admitted, items: items, nowMs: nowMs, untilMs: untilMs, changed: false }
+    return { rows: kept.rows, stamp: stamp, live: live, successors: successors, admitted: admitted, items: items, nowMs: nowMs, changed: false }
 end function
 
 function KeptDayKey(hold as object, channelId as string, n as double) as string
@@ -157,13 +158,11 @@ end function
 
 ' Whether day `n` of the channel, starting at `startMs`, is one KeptDayBlocks answers from what is kept, whatever was built.
 function KeptDayHas(hold as object, channelId as string, n as double, startMs as double) as boolean
-    if startMs >= hold.untilMs then return false
     return KeptDayDecode(hold.rows.lookup(KeptDayKey(hold, channelId, n)), startMs) <> invalid
 end function
 
 ' The blocks `day` airs: the kept ones (repaired, and kept again when they changed), else the built ones, which are then kept.
 function KeptDayBlocks(hold as object, channelId as string, day as object) as object
-    if day.startMs >= hold.untilMs then return day.blocks
     key = KeptDayKey(hold, channelId, day.n)
     blocks = KeptDayDecode(hold.rows.lookup(key), day.startMs)
     if blocks = invalid

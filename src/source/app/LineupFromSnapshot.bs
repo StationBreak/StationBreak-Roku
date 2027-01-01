@@ -1161,7 +1161,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         hold = invalid
         ' Today's programmes hold through a library change (KeptDays.bs), from a library that has synced.
         if opts.keptDays <> invalid and synced
-            hold = KeptDaysHold(opts.keptDays, starter, snapshotItems, nowMs, LineupDayStartMs(nowMs, utcOffsetMinutes) + 86400000#)
+            hold = KeptDaysHold(opts.keptDays, starter, snapshotItems, nowMs)
         end if
         built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps, films, hold, starter.id)
         if hold <> invalid and hold.changed then opts.keptDays.changed = true

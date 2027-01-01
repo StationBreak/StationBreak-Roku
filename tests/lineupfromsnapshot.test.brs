@@ -745,6 +745,13 @@ sub testKeptLineup()
     relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: a rebuild lays no day out", relaunch.ok and first.value.stats.laidOut > 0 and relaunch.value.stats.laidOut = 0)
     check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
+    ' 01:00: the guide window runs past 06:00, so tomorrow's day is built too. It is kept, and a relaunch lays nothing out (#278).
+    night = nowMs + 9780000#
+    overnight = { rows: {}, items: {}, series: {}, stamp: "", changed: false }
+    before = LineupFromSnapshot(snapshot, server, night, -300, { catalog: catalog, keptDays: overnight })
+    after = LineupFromSnapshot(snapshot, server, night, -300, { catalog: catalog, keptDays: overnight })
+    check("kept lineup: the window reaches tomorrow", before.ok and before.value.stats.laidOut = 2 * before.value.channels.count())
+    check("kept lineup: tomorrow is kept too", after.ok and after.value.stats.laidOut = 0)
     ' A kept day is not laid out: built again with no film groups or weights to lay one out with, it still airs.
     found = starterFor(snapshot, catalog.recipes[0], true)
     items = {}
@@ -753,12 +760,11 @@ sub testKeptLineup()
     end for
     n = first.value.channels[0].days[0].n
     fromMs = first.value.channels[0].days[0].startMs
-    held = KeptDaysHold({ rows: {}, stamp: "" }, found, items, nowMs, nowMs + 86400000#)
+    held = KeptDaysHold({ rows: {}, stamp: "" }, found, items, nowMs)
     laid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, {}, {}, {}, held, found.id)
     check("kept day: known once laid out", laid.ok and KeptDayHas(held, found.id, n, fromMs))
     relaid = LineupFromSnapshotDays(found.settings, found.dayItems, n, n, fromMs, nowMs + 3600000#, 200, { truncated: false }, invalid, {}, invalid, held, found.id)
     check("kept day: not laid out again", relaid.ok and FormatJson(laid.value) <> "" and FormatJson(relaid.value) = FormatJson(laid.value))
-    check("kept day: none past the hold", not KeptDayHas(held, found.id, n, held.untilMs))
     check("kept day: none before it is built", not KeptDayHas(held, found.id, n + 100#, fromMs))
     kept.changed = false
     second = LineupFromSnapshot(smaller, server, nowMs, -300, { catalog: catalog, keptDays: kept })
