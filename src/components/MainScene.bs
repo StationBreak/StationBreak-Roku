@@ -105,6 +105,8 @@ end sub
 
 ' Instant Resume (#259). Only the live screen plays or polls; the sign-in and library screens stay as they are.
 sub customSuspend(arg as object)
+    ' Debug builds: why Roku suspended the channel, "home" (any key or source) or "screensaver" (#278).
+    JfDebugTrace("app:suspend", { reason: JfDebugWord(arg.lookup("lastSuspendOrResumeReason")) }, invalid)
     if m.live.visible then m.live.callFunc("suspendApp")
 end sub
 
