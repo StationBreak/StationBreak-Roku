@@ -144,6 +144,7 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
             built = SchedDayFrame(settings, dayItems, n, keeps)
         else
             built = SchedBuildDay(settings, dayItems, n, films, weights, keeps)
+            if stats.lookup("laidOut") <> invalid then stats.laidOut = stats.laidOut + 1
         end if
         if not built.ok
             return built
@@ -1037,7 +1038,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     lapCount = plan.on.count()
     JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
     JfDebugTrace("n:lineup:candidates", invalid, lapCount)
-    stats = { channels: 0, truncated: false, reasons: [] }
+    stats = { channels: 0, truncated: false, reasons: [], laidOut: 0 }
     qualified = []
     ' Switched on but not airing today: its pool is still not the leftovers' to air.
     offSeason = []
@@ -1192,6 +1193,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     lapCount = channels.count()
     JfDebugTrace("ms:lineup:days", invalid, lapMs)
     JfDebugTrace("n:lineup:days", invalid, lapCount)
+    ' How many days had to be laid out, and were not served by a kept one (#278).
+    lapCount = stats.laidOut
+    JfDebugTrace("n:lineup:laidout", invalid, lapCount)
     ' Flipping and the guide go by number, and a viewer's number can put a channel anywhere.
     channels.sortBy("number")
     lapAt = JfDebugClockMs(opts.timer)

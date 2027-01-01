@@ -743,6 +743,7 @@ sub testKeptLineup()
     ' A relaunch: every day is kept, so none is laid out again, and what airs is the same.
     kept.changed = false
     relaunch = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: a rebuild lays no day out", relaunch.ok and first.value.stats.laidOut > 0 and relaunch.value.stats.laidOut = 0)
     check("kept lineup: a rebuild airs the same days", relaunch.ok and not kept.changed and FormatJson(first.value.channels[0].days) <> "" and FormatJson(relaunch.value.channels[0].days) = FormatJson(first.value.channels[0].days))
     ' A kept day is not laid out: built again with no film groups or weights to lay one out with, it still airs.
     found = starterFor(snapshot, catalog.recipes[0], true)
@@ -1069,31 +1070,6 @@ function countShared(keep as object, entries as object) as integer
     return shared
 end function
 
-sub main()
-    m.total = 0
-    m.failed = 0
-    testSnapshot()
-    testTitles()
-    testItemInfo()
-    testRefusals()
-    testOneStarter()
-    testNarrowedKidsRecipes()
-    testEmptyLineup()
-    testHousehold()
-    testKidHoldMemo()
-    testLineup()
-    testChoices()
-    testCustomChannels()
-    testLeftovers()
-    testCuration()
-    testFilmSeries()
-    testKeptLineup()
-    testHolds()
-    testBasis(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    testHeldEdit(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
-    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
-end sub
 
 ' 6c-3: what the stand-in is picked from (StandInPool.bs), kept by the engine run through its `keep` option: one entry per channel of the lineup, the channel's
 ' settings and the entries of its pool BY REFERENCE (the snapshot's own objects, not copies), and never part of the lineup itself.

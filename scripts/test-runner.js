@@ -2203,92 +2203,96 @@ section("4q day timing", () => {
 // 4r. The lineup the guide shows, from a library snapshot (issue #10): LineupFromSnapshot.bs, with the synthetic snapshot it runs on.
 // It loads the whole engine (the lineup core files, then the scheduler's) and the guide model it feeds. The engine takes about 1.7 s a
 // starter headless, so the test runs it as few times as it can (see the top of tests/lineupfromsnapshot.test.brs).
-section("4r lineup from snapshot", () => {
-  try {
-    const staged = (dir, name) =>
-      path.join(
-        root,
-        "out",
-        ".roku-deploy-staging",
-        "source",
-        dir,
-        `${name}.brs`,
+// Its checks run in two halves (lineupfromsnapshot.a.main.brs and .b.main.brs), one section each, so two CI shards share them.
+for (const [name, label, half, least] of [
+  ["4r lineup from snapshot", "lineup from snapshot", "a", 143],
+  [
+    "4r3 lineup from snapshot, leftovers and curation",
+    "lineup from snapshot, leftovers and curation",
+    "b",
+    69,
+  ],
+]) {
+  section(name, () => {
+    try {
+      const staged = (dir, name) =>
+        path.join(
+          root,
+          "out",
+          ".roku-deploy-staging",
+          "source",
+          dir,
+          `${name}.brs`,
+        );
+      const schedulerFiles = [
+        "GroupRules",
+        "Runs",
+        "PlayOrders",
+        "CuratedWalk",
+        "TrimWindow",
+        "Timeline",
+        "Breaks",
+        "Spread",
+        "Day",
+        "DayTail",
+      ];
+      const files = [
+        ...lineupCoreFiles.map((name) => staged("core", name)),
+        ...schedulerFiles.map((name) => staged("core", name)),
+        staged("core", "GapFill"),
+        staged("core", "GroupCollections"),
+        staged("core", "StandIn"),
+        ...[
+          "Season",
+          "ChannelBounds",
+          "Titles",
+          "FitScore",
+          "CurationDefaults",
+          "CurationLanes",
+          "Curation",
+          "CurationSelection",
+          "PlannerSelection",
+          "LineupPlanner",
+          "CivilDate",
+        ].map((name) => staged("core", name)),
+        staged("core", "MsParts"),
+        staged("app", "SyntheticSnapshot"),
+        staged("app", "ViewerChoices"),
+        staged("app", "StandInPool"),
+        staged("jellyfin", "JfDebug"),
+        staged("app", "LineupRepair"),
+        staged("core", "ReIdMatch"),
+        staged("app", "KeptDays"),
+        staged("platform", "SnapshotCacheFile"),
+        staged("core", "ExtrasFilter"),
+        staged("app", "LineupFromSnapshot"),
+        staged("ui", "ChannelMarks"),
+        staged("ui", "GuideModel"),
+        staged("playback", "PlaybackUrl"),
+        staged("playback", "PlaybackOnAir"),
+        path.join(root, "tests", "lineupfromsnapshot.test.brs"),
+        path.join(root, "tests", `lineupfromsnapshot.${half}.main.brs`),
+      ];
+      const out = execFileSync(
+        path.join(root, "node_modules", ".bin", "brs"),
+        files,
+        { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
       );
-    const schedulerFiles = [
-      "GroupRules",
-      "Runs",
-      "PlayOrders",
-      "CuratedWalk",
-      "TrimWindow",
-      "Timeline",
-      "Breaks",
-      "Spread",
-      "Day",
-      "DayTail",
-    ];
-    const files = [
-      ...lineupCoreFiles.map((name) => staged("core", name)),
-      ...schedulerFiles.map((name) => staged("core", name)),
-      staged("core", "GapFill"),
-      staged("core", "GroupCollections"),
-      staged("core", "StandIn"),
-      ...[
-        "Season",
-        "ChannelBounds",
-        "Titles",
-        "FitScore",
-        "CurationDefaults",
-        "CurationLanes",
-        "Curation",
-        "CurationSelection",
-        "PlannerSelection",
-        "LineupPlanner",
-        "CivilDate",
-      ].map((name) => staged("core", name)),
-      staged("core", "MsParts"),
-      staged("app", "SyntheticSnapshot"),
-      staged("app", "ViewerChoices"),
-      staged("app", "StandInPool"),
-      staged("jellyfin", "JfDebug"),
-      staged("app", "LineupRepair"),
-      staged("core", "ReIdMatch"),
-      staged("app", "KeptDays"),
-      staged("platform", "SnapshotCacheFile"),
-      staged("core", "ExtrasFilter"),
-      staged("app", "LineupFromSnapshot"),
-      staged("ui", "ChannelMarks"),
-      staged("ui", "GuideModel"),
-      staged("playback", "PlaybackUrl"),
-      staged("playback", "PlaybackOnAir"),
-      path.join(root, "tests", "lineupfromsnapshot.test.brs"),
-    ];
-    const out = execFileSync(
-      path.join(root, "node_modules", ".bin", "brs"),
-      files,
-      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
-    );
-    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ran = done !== null ? Number(done[1]) : 0;
-    const ok =
-      done !== null &&
-      Number(done[2]) === 0 &&
-      ran >= 98 &&
-      !out.includes("FAIL");
-    record(
-      "lineup from snapshot",
-      ok,
-      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
-    );
-    for (const [, line] of out.matchAll(/^ {5}(engine run: .*)$/gm))
-      console.log(`     ${line}`);
-  } catch (e) {
-    record(
-      "lineup from snapshot",
-      false,
-      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
-    );
-  }
-});
+      const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+      const ran = done !== null ? Number(done[1]) : 0;
+      const ok =
+        done !== null &&
+        Number(done[2]) === 0 &&
+        ran >= least &&
+        !out.includes("FAIL");
+      record(label, ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+      for (const [, line] of out.matchAll(/^ {5}(engine run: .*)$/gm))
+        console.log(`     ${line}`);
+    } catch (e) {
+      record(label, false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+    }
+  });
+}
 
 // 4n15. The channel builder's preview (issue #67): DraftPreview.bs, with what the lineup from a snapshot loads.
 section("4n15 draft preview", () => {
@@ -5675,8 +5679,10 @@ section("7k debug sign-in is off by default", () => {
     ),
   );
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs and the stand-in type traces (JfDebugStandInTypes, pinned to exact lines), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
-    debugBlocks.length === 5 &&
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs the stand-in type traces (JfDebugStandInTypes, pinned to exact lines) and JfDebugOn (return true), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
+    debugBlocks.length === 6 &&
+      // The sixth is JfDebugOn: a debug build answers true, and nothing else.
+      debugBlocks[5] === "return true" &&
       debugBlocks[0].trim() === "print JfDebugLine(stage, failure, code)" &&
       // The fifth block is JfDebugStandInTypes (stand-in debug types), pinned to exactly these lines: two traces of fixed-word type letters and type names, no request or table contents.
       debugBlocks[4]
@@ -7222,6 +7228,8 @@ const logNumberReviewed = {
   restoredBits:
     "which kept files were put back, a sum of bits (KeptFilesRestore)",
   fileBytes: "the size of the kept library file, a byte count only",
+  idleSeconds: "seconds since a remote key, at a suspend: a duration only",
+  memoryPercent: "the channel's share of its memory limit, a percentage only",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
@@ -10916,7 +10924,8 @@ const sectionWeights = {
   "4o key order vectors": 46,
   "4p lineup vectors": 146,
   "4q day timing": 47,
-  "4r lineup from snapshot": 1826,
+  "4r lineup from snapshot": 1900,
+  "4r3 lineup from snapshot, leftovers and curation": 1900,
   "5 rating vectors": 4,
   "7a jellyfin address": 2,
   "7b jellyfin auth header": 1,

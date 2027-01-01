@@ -178,3 +178,11 @@ function JfDebugTableTypeWord(table as dynamic) as string
     end if
     return "created" + created + "deleted" + deleted
 end function
+
+' Whether this build prints the lines, for a caller that would read a file or ask the device only to fill one in.
+function JfDebugOn() as boolean
+    #if SB_DEBUG_SIGNIN
+        return true
+    #end if
+    return false
+end function

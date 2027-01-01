@@ -142,9 +142,9 @@ sub build()
                         if known.held then keptWord = "held"
                     end if
                     JfDebugTrace("lineup:kept", { reason: keptWord }, invalid)
-                    keptWord = "miss"
-                    if knownPools <> invalid
-                        keptWord = "hit"
+                    keptWord = "hit"
+                    if knownPools = invalid
+                        if JfDebugOn() then keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), LineupKeptPoolsPath())
                     end if
                     JfDebugTrace("lineup:keptpools", { reason: keptWord }, invalid)
                     ' Without a kept choice the planner may pick other starters, whose pools are then kept too.
@@ -161,6 +161,11 @@ sub build()
                 keptDays = KeptDaysRead(SnapshotCacheDeviceIo(), daysKey)
                 keptDays.stamp = SnapshotCacheDeviceIo().digest(customText)
                 keptDays.changed = false
+                keptWord = "hit"
+                if keptDays.rows.count() = 0
+                    if JfDebugOn() then keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), KeptDaysPath())
+                end if
+                JfDebugTrace("lineup:keptdays", { reason: keptWord }, invalid)
             end if
             made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownPlan: known, knownPools: knownPools, pools: pools, custom: custom, keptDays: keptDays })
             engineMs = JfDebugClockMs(engineClock)
@@ -192,12 +197,12 @@ sub build()
                 if fingerprint <> invalid
                     LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, context, base, hasChoices, day, made.value.plan)
                     if pools <> invalid
-                        LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools)
+                        traceKeptPools(LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools))
                     end if
                 end if
                 ' A lineup with no channel is not one to hold anything from.
                 if keptDays <> invalid and keptDays.changed and made.value.channels.count() > 0
-                    KeptDaysWrite(SnapshotCacheDeviceIo(), daysKey, keptDays)
+                    traceKeptDays(KeptDaysWrite(SnapshotCacheDeviceIo(), daysKey, keptDays))
                 end if
                 lineup = made.value
                 stats = made.value.stats
@@ -265,6 +270,25 @@ sub build()
     ' Once more, after the packing and the pickers, the last things that take memory.
     restoredBits = KeptFilesRestore(cacheIo)
     JfDebugTrace("n:cache:restored", invalid, restoredBits)
+end sub
+
+' Debug builds: whether the pools and the days were kept, and each file's size (#278). Fixed words and numbers only.
+sub traceKeptPools(kept as boolean)
+    if not JfDebugOn() then return
+    word = "failed"
+    if kept then word = "kept"
+    JfDebugTrace("lineup:writepools", { reason: word }, invalid)
+    bytes = SnapshotCacheDeviceIo().size(LineupKeptPoolsPath())
+    JfDebugTrace("bytes:cache:pools", invalid, bytes)
+end sub
+
+sub traceKeptDays(kept as boolean)
+    if not JfDebugOn() then return
+    word = "failed"
+    if kept then word = "kept"
+    JfDebugTrace("lineup:writedays", { reason: word }, invalid)
+    bytes = SnapshotCacheDeviceIo().size(KeptDaysPath())
+    JfDebugTrace("bytes:cache:days", invalid, bytes)
 end sub
 
 sub answerPreview(request as object)

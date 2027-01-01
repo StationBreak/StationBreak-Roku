@@ -13,6 +13,7 @@
     <!-- Instant Resume (#259): called when Home suspends the channel and when it comes back (sdk_instant_resume in the manifest). -->
     <customization suspendhandler="customSuspend" />
     <customization resumehandler="customResume" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DialogBeacon.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibraryHost.bs" />
