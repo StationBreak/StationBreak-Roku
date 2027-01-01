@@ -40,6 +40,8 @@ sub fetch()
     if cacheKey <> invalid and not m.top.background
         filesThere = KeptFilesThere(io)
         JfDebugTrace("n:cache:launch", invalid, filesThere)
+        ' Spared before anything else: reading or fetching the library can make the system take the pools and days before the lineup reads them (#278).
+        KeptFilesSpare(io)
         if tryKept(io, cacheKey, serverId, session.userId)
             return
         end if

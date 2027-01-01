@@ -323,6 +323,10 @@ sub Main()
     files.write = whole
     check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
     check("pools: nothing is left staged", not files.files.doesExist(KeptStagedPath(LineupKeptPoolsPath())))
+    ' The system takes the file between the launch and the read: the spare serves (#278).
+    files.files[KeptSparePath(LineupKeptPoolsPath())] = files.files[LineupKeptPoolsPath()]
+    files.files.delete(LineupKeptPoolsPath())
+    check("pools: read from the spare when the file is gone", LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
     SnapshotCacheFileClear(files)
     check("pools: sign-out clears the file", files.files.count() = 0)
     check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))

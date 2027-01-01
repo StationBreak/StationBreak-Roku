@@ -264,6 +264,10 @@ sub testKeptDays(base as double)
     hold = KeptDaysHold({ rows: KeptDaysRead(io, "k").rows, stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
     check("a kept day read from the file airs as it was", ids(KeptDayBlocks(hold, "c", other)) <> ids(other.blocks) and not hold.changed)
     check("another key keeps nothing", KeptDaysRead(io, "k2").rows.count() = 0)
+    files[KeptSparePath(KeptDaysPath())] = files[KeptDaysPath()]
+    files.delete(KeptDaysPath())
+    check("a taken file is read from its spare", KeptDaysRead(io, "k").rows.count() > 0)
+    files.delete(KeptSparePath(KeptDaysPath()))
     files[KeptDaysPath()] = "{""v"":1,"
     check("a cut-short file keeps nothing", KeptDaysRead(io, "k").rows.count() = 0)
     check("rows that are not rows are not used", KeptDayDecode([[1, 2]], base) = invalid and KeptDayDecode([["a", 2, "", 0, 0]], base) = invalid and KeptDayDecode("x", base) = invalid)

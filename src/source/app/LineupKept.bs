@@ -154,7 +154,7 @@ end function
 
 ' The kept pools for `fingerprint`, as { "<number>": [indices] }; invalid when nothing is kept for it.
 function LineupKeptPoolsRead(io as object, fingerprint as dynamic) as dynamic
-    path = LineupKeptPoolsPath()
+    path = KeptReadPath(io, LineupKeptPoolsPath())
     if fingerprint = invalid or not io.exists(path)
         return invalid
     end if

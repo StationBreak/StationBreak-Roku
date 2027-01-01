@@ -19,7 +19,7 @@ end function
 
 '  What is kept for `key` ({ rows, items, series }); empty when there is nothing (or the file does not read).
 function KeptDaysRead(io as object, key as string) as object
-    path = KeptDaysPath()
+    path = KeptReadPath(io, KeptDaysPath())
     if io.exists(path)
         root = ParseJson(io.read(path))
         if type(root) = "roAssociativeArray"

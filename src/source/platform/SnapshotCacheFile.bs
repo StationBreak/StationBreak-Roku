@@ -60,7 +60,8 @@ end function
 
 ' Why a kept file that should have served did not, as a word for the debug trace: "absent", "empty", "unparsed" or "other" (it parses, for
 ' other inputs).
-function KeptWhyMissed(io as object, path as string) as string
+function KeptWhyMissed(io as object, kept as string) as string
+    path = KeptReadPath(io, kept)
     if not io.exists(path) then return "absent"
     if io.size(path) <= 0 then return "empty"
     if type(ParseJson(io.read(path))) <> "roAssociativeArray" then return "unparsed"
@@ -131,7 +132,14 @@ function KeptSparedPaths() as object
     return [SnapshotCachePath(), LineupKeptPoolsPath(), KeptDaysPath()]
 end function
 
-' Copies each kept file that is there to its spare. Called after one is written or read whole.
+' The file to read `path` from: its spare when the system has taken the file since the spare was made (#278).
+function KeptReadPath(io as object, path as string) as string
+    spare = KeptSparePath(path)
+    if not io.exists(path) and io.exists(spare) then return spare
+    return path
+end function
+
+' Copies each kept file that is there to its spare. Called as a launch starts, and after one is written or read whole.
 sub KeptFilesSpare(io as object)
     for each path in KeptSparedPaths()
         if io.exists(path) then io.copy(path, KeptSparePath(path))

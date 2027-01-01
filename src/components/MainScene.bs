@@ -107,6 +107,14 @@ end sub
 sub customSuspend(arg as object)
     ' Debug builds: why Roku suspended the channel, "home" (any key or source) or "screensaver" (#278).
     JfDebugTrace("app:suspend", { reason: JfDebugWord(arg.lookup("lastSuspendOrResumeReason")) }, invalid)
+    ' "home" also covers "any other source", so: seconds since a remote key (a large number means none was sent), and how full memory is.
+    idleSeconds = CreateObject("roDeviceInfo").TimeSinceLastKeypress()
+    JfDebugTrace("app:suspend:idle", invalid, idleSeconds)
+    monitor = CreateObject("roAppMemoryMonitor")
+    if monitor <> invalid
+        memoryPercent = monitor.GetMemoryLimitPercent()
+        JfDebugTrace("app:suspend:memory", invalid, memoryPercent)
+    end if
     if m.live.visible then m.live.callFunc("suspendApp")
 end sub
 
