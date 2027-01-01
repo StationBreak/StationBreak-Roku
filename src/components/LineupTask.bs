@@ -144,7 +144,7 @@ sub build()
                     JfDebugTrace("lineup:kept", { reason: keptWord }, invalid)
                     keptWord = "hit"
                     if knownPools = invalid
-                        keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), LineupKeptPoolsPath())
+                        if JfDebugOn() then keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), LineupKeptPoolsPath())
                     end if
                     JfDebugTrace("lineup:keptpools", { reason: keptWord }, invalid)
                     ' Without a kept choice the planner may pick other starters, whose pools are then kept too.
@@ -163,7 +163,7 @@ sub build()
                 keptDays.changed = false
                 keptWord = "hit"
                 if keptDays.rows.count() = 0
-                    keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), KeptDaysPath())
+                    if JfDebugOn() then keptWord = KeptWhyMissed(SnapshotCacheDeviceIo(), KeptDaysPath())
                 end if
                 JfDebugTrace("lineup:keptdays", { reason: keptWord }, invalid)
             end if
@@ -274,6 +274,7 @@ end sub
 
 ' Debug builds: whether the pools and the days were kept, and each file's size (#278). Fixed words and numbers only.
 sub traceKeptPools(kept as boolean)
+    if not JfDebugOn() then return
     word = "failed"
     if kept then word = "kept"
     JfDebugTrace("lineup:writepools", { reason: word }, invalid)
@@ -282,6 +283,7 @@ sub traceKeptPools(kept as boolean)
 end sub
 
 sub traceKeptDays(kept as boolean)
+    if not JfDebugOn() then return
     word = "failed"
     if kept then word = "kept"
     JfDebugTrace("lineup:writedays", { reason: word }, invalid)

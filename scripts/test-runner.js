@@ -5679,8 +5679,10 @@ section("7k debug sign-in is off by default", () => {
     ),
   );
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs and the stand-in type traces (JfDebugStandInTypes, pinned to exact lines), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
-    debugBlocks.length === 5 &&
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs the stand-in type traces (JfDebugStandInTypes, pinned to exact lines) and JfDebugOn (return true), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
+    debugBlocks.length === 6 &&
+      // The sixth is JfDebugOn: a debug build answers true, and nothing else.
+      debugBlocks[5] === "return true" &&
       debugBlocks[0].trim() === "print JfDebugLine(stage, failure, code)" &&
       // The fifth block is JfDebugStandInTypes (stand-in debug types), pinned to exactly these lines: two traces of fixed-word type letters and type names, no request or table contents.
       debugBlocks[4]

@@ -264,6 +264,14 @@ sub testKeptDays(base as double)
     hold = KeptDaysHold({ rows: KeptDaysRead(io, "k").rows, stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
     check("a kept day read from the file airs as it was", ids(KeptDayBlocks(hold, "c", other)) <> ids(other.blocks) and not hold.changed)
     check("another key keeps nothing", KeptDaysRead(io, "k2").rows.count() = 0)
+    whole = io.write
+    ' A full cachefs: takes part of the text and says it went well (#278).
+    io.write = function(path as string, text as string) as boolean
+        m.files[path] = left(text, 10)
+        return true
+    end function
+    check("a short days write is not kept", not KeptDaysWrite(io, "k", kept) and same(KeptDaysRead(io, "k").rows, kept.rows))
+    io.write = whole
     files[KeptSparePath(KeptDaysPath())] = files[KeptDaysPath()]
     files.delete(KeptDaysPath())
     check("a taken file is read from its spare", KeptDaysRead(io, "k").rows.count() > 0)
