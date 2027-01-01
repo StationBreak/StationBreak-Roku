@@ -35,9 +35,18 @@ end function
 ' Puts `text` in the kept file `path`, whole or not at all: written beside it, checked, then renamed over it (ifFileSystem.Rename fails when
 ' the target exists, so the old file is deleted first). A full cachefs:/ can leave a short file, and a file that is there but does not
 ' parse reads as nothing kept on every later launch (#278). False when it is not kept.
+'
+' THE SPARE TAKES THE NEW TEXT FIRST. A spare made from the older file must not outlive the write: the system can take the new file before it is
+' spared, and KeptFilesRestore would then put the older one back, for this run and every later one (stick run, #278).
 function KeptFileReplace(io as object, path as string, text as string) as boolean
     if text = ""
         return false
+    end if
+    spare = KeptSparePath(path)
+    if io.exists(spare) then io.remove(spare)
+    ' Not one cut short: a short spare is none.
+    if not io.write(spare, text) or io.size(spare) < len(text)
+        io.remove(spare)
     end if
     staged = KeptStagedPath(path)
     if io.exists(staged)
