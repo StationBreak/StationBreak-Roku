@@ -29,6 +29,11 @@ sub build()
     clock = CreateObject("roTimespan")
     ' Debug builds: a lineup build starts (with a stand-in request waiting first, or not); the ms it took is traced when it ends (lineup:buildms).
     JfDebugTrace("lineup:buildstart", invalid, invalid)
+    ' Once a minute: seconds since Roku last counted a key, so a suspend with 0 can be set against the minutes before it (#278).
+    if JfDebugOn()
+        idleSeconds = CreateObject("roDeviceInfo").TimeSinceLastKeypress()
+        JfDebugTrace("lineup:idle", invalid, idleSeconds)
+    end if
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
     serverId = m.top.serverId

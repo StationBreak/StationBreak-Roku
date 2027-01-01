@@ -312,6 +312,7 @@ sub Main()
     files.files[LineupKeptPoolsPath()] = ""
     check("pools: an empty file says so", KeptWhyMissed(files, LineupKeptPoolsPath()) = "empty")
     files.files.delete(LineupKeptPoolsPath())
+    files.files.delete(KeptSparePath(LineupKeptPoolsPath()))
     check("pools: no file says so", KeptWhyMissed(files, LineupKeptPoolsPath()) = "absent")
     whole = files.write
     ' A full cachefs: takes part of the text and says it went well (#278).
@@ -322,19 +323,25 @@ sub Main()
     check("pools: a short write is not kept", not LineupKeptPoolsWrite(files, print1, { "3": [0, 2] }) and files.files.count() = 0)
     files.write = whole
     check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
+    ' The system takes the new file before anything else spares it: what is put back is the new one, not the file spared at launch (#278).
+    KeptFilesSpare(files)
+    LineupKeptPoolsWrite(files, print1, { "3": [2] })
+    files.files.delete(LineupKeptPoolsPath())
+    KeptFilesRestore(files)
+    check("pools: an older spare is not put back over a newer write", LineupKeptPoolsRead(files, print1).lookup("3")[0] = 2)
     check("pools: nothing is left staged", not files.files.doesExist(KeptStagedPath(LineupKeptPoolsPath())))
     ' The system takes the file between the launch and the read: the spare serves (#278).
     files.files[KeptSparePath(LineupKeptPoolsPath())] = files.files[LineupKeptPoolsPath()]
     files.files.delete(LineupKeptPoolsPath())
-    check("pools: read from the spare when the file is gone", LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
+    check("pools: read from the spare when the file is gone", LineupKeptPoolsRead(files, print1).lookup("3")[0] = 2)
     SnapshotCacheFileClear(files)
     check("pools: sign-out clears the file", files.files.count() = 0)
-    check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))
+    check("file: only the real name is left", cachedCount(io) = 1 and io.files.doesExist(SnapshotCachePath()))
     read = SnapshotCacheFileRead(io, key)
     check("file: read gives the lists back", read.ok = true and sameText(read.items, raw.items))
     check("file: a read for another account or choice is a miss and drops the file (the next walk writes its own)", SnapshotCacheFileRead(io, key + "x").ok = false and io.files.count() = 0)
     SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
-    check("file: write again replaces it", SnapshotCacheFileWrite(io, key, 1780000001000#, raw) = true and io.files.count() = 1 and SnapshotCacheFileRead(io, key).savedAtMs = 1780000001000#)
+    check("file: write again replaces it", SnapshotCacheFileWrite(io, key, 1780000001000#, raw) = true and cachedCount(io) = 1 and SnapshotCacheFileRead(io, key).savedAtMs = 1780000001000#)
     io.files[SnapshotCachePath()] = "{ corrupt"
     check("file: a corrupt file is a miss and is deleted", SnapshotCacheFileRead(io, key).why = "Unreadable" and not io.files.doesExist(SnapshotCachePath()))
     io.files[SnapshotCachePath()] = String(SnapshotCacheMaxChars() * 4 + 1, "a")
@@ -346,10 +353,10 @@ sub Main()
     check("file: a failed write keeps nothing and leaves nothing", SnapshotCacheFileWrite(io, key, 1#, raw) = false and io.files.count() = 0)
     io = fakeIo()
     io.failRename = true
-    check("file: a failed rename leaves no half file", SnapshotCacheFileWrite(io, key, 1#, raw) = false and io.files.count() = 0)
+    check("file: a failed rename leaves no half file", SnapshotCacheFileWrite(io, key, 1#, raw) = false and cachedCount(io) = 0)
     io = fakeIo()
     io.files[SnapshotCacheNewPath()] = "left over"
-    check("file: a left-over staged file does not get in the way", SnapshotCacheFileWrite(io, key, 1#, raw) = true and io.files.count() = 1)
+    check("file: a left-over staged file does not get in the way", SnapshotCacheFileWrite(io, key, 1#, raw) = true and cachedCount(io) = 1)
     check("file: no key keeps nothing", SnapshotCacheFileWrite(io, invalid, 1#, raw) = false)
 
     check("there: the library alone", KeptFilesThere(io) = 1)
@@ -386,3 +393,12 @@ sub Main()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' How many files a fake io holds in cachefs:/ (the tmp:/ spares aside).
+function cachedCount(io as object) as integer
+    count = 0
+    for each path in io.files
+        if left(path, 8) = "cachefs:" then count++
+    end for
+    return count
+end function
