@@ -333,7 +333,7 @@ sub Main()
     check("pools: a short write leaves the spare", not LineupKeptPoolsWrite(files, print1, { "3": [8] }) and files.files[spare] = older)
     files.write = whole
     files.failRename = true
-    check("pools: a failed rename leaves no spare", not LineupKeptPoolsWrite(files, print1, { "3": [9] }) and not files.files.doesExist(spare))
+    check("pools: a failed rename is served by the spare", not LineupKeptPoolsWrite(files, print1, { "3": [9] }) and LineupKeptPoolsRead(files, print1).lookup("3")[0] = 9)
     files.failRename = false
     files.files.clear()
     check("pools: kept over an older file", LineupKeptPoolsWrite(files, print1, { "3": [0] }) and LineupKeptPoolsWrite(files, print1, { "3": [1, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
