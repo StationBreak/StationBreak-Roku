@@ -7663,6 +7663,52 @@ section("6r channel marks assets", () => {
   }
 });
 
+// "The set" images (docs/set-art.md): exactly these files, each at the size it is drawn, and staged.
+section("6v set art", () => {
+  const wanted = {
+    "slate-day.jpg": "1920x1080",
+    "slate-night.jpg": "1920x1080",
+    "slate-setup-night.jpg": "1920x1080",
+    "stan-bezel.png": "124x121",
+    "tube-guide-day.png": "798x528",
+    "tube-guide-night.png": "798x528",
+    "wordmark-day.png": "235x60",
+    "wordmark-footer-day.png": "157x40",
+    "wordmark-footer-night.png": "157x40",
+    "wordmark-night.png": "235x60",
+    "wordmark-stacked-day.png": "272x160",
+    "wordmark-stacked-night.png": "272x160",
+  };
+  // A PNG's size is in IHDR; a JPEG's is in its start-of-frame segment.
+  const size = (b) => {
+    if (b.subarray(1, 4).toString() === "PNG")
+      return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
+    for (let at = 2; at + 9 < b.length; at += 2 + b.readUInt16BE(at + 2))
+      if (b[at + 1] >= 0xc0 && b[at + 1] <= 0xc2)
+        return `${b.readUInt16BE(at + 7)}x${b.readUInt16BE(at + 5)}`;
+    return "unknown";
+  };
+  for (const [label, dir] of [
+    ["src/images/set", path.join(root, "src", "images", "set")],
+    [
+      "the staged package",
+      path.join(root, "out", ".roku-deploy-staging", "images", "set"),
+    ],
+  ]) {
+    const listed = listPlainFiles(dir);
+    const wrong = listed.files.filter(
+      (n) => size(fs.readFileSync(path.join(dir, n))) !== wanted[n],
+    );
+    record(
+      `${label} holds exactly the set's images, each at its size`,
+      listed.problems.length === 0 &&
+        wrong.length === 0 &&
+        listed.files.join() === Object.keys(wanted).sort().join(),
+      [...listed.problems, ...wrong].join("; ") + " (run npm run build first)",
+    );
+  }
+});
+
 // The manifest's icons and splash screens (the manifest reference; the issue cites certification 6.4 for the splash art and opaque,
 // broadcast-safe colours, which is not checked against Roku's page): each attribute is a pkg: URI to a PNG of the size the reference
 // gives that is in the STAGED package (out/.roku-deploy-staging, what bsconfig.json's "files" puts there), and opaque (no alpha
@@ -11018,6 +11064,7 @@ const sectionWeights = {
   "6s brand colours": 1,
   "6u deploy file list": 1,
   "6t brand fonts": 1,
+  "6v set art": 1,
 };
 const defaultShardTotal = 4;
 
