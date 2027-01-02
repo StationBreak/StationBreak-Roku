@@ -7664,7 +7664,7 @@ section("6r channel marks assets", () => {
 });
 
 // "The set" images (docs/set-art.md): exactly these files, each at the size it is drawn, and staged.
-section("6v set art", () => {
+section("6x set art", () => {
   const wanted = {
     "slate-day.jpg": "1920x1080",
     "slate-night.jpg": "1920x1080",
@@ -11064,7 +11064,7 @@ const sectionWeights = {
   "6s brand colours": 1,
   "6u deploy file list": 1,
   "6t brand fonts": 1,
-  "6v set art": 1,
+  "6x set art": 1,
 };
 const defaultShardTotal = 4;
 
