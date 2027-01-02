@@ -1,0 +1,27 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The palette of Fire's "The set" redesign (SetColors.kt and SetFocus.kt, core/ui, at cf592f27), as "0xRRGGBBAA". It sits beside BrandColors.bs while
+' screens move over one at a time, so a screen never mixes this amber focus with the old orange one. focusAmber is for focus only. "Light" is Fire's day,
+' anything else its night. Pure.
+function SetPalette(appearance as string) as object
+    if appearance = "Light"
+        return {
+            chassis: "0xD6E5DEFF", panel: "0xEBF4F0FF", panelRaised: "0xF4FAF7FF", seam: "0xB2CEC3FF",
+            textPrimary: "0x0E1F1BFF", textSecondary: "0x234038FF", textMuted72: "0x0E1F1BB8",
+            focusAmber: "0xB86A00FF", focusFill: "0xB86A0029", focusGlow: "0xB86A003D", onAmber: "0xFFFFFFFF",
+            coralPilot: "0xD44D1AFF", statusAmber: "0xFFB86AFF",
+            jade: "0x1D9B7BFF", jadeProgress: "0x17876BFF", jadeHighlight: "0x17876BFF",
+            logoBay: "0x0E1D19FF", tubeGlass: "0x040A08FF", fieldFill: "0x07100EFF", fieldBorder: "0x2E6A58FF",
+            sheetTop: "0xF4FAF7FF", sheetBottom: "0xEBF4F0FF"
+        }
+    end if
+    return {
+        chassis: "0x091411FF", panel: "0x10221DFF", panelRaised: "0x152D27FF", seam: "0x21463CFF",
+        textPrimary: "0xF4EFE4FF", textSecondary: "0xC8D5CFFF", textMuted72: "0xF4EFE4B8",
+        focusAmber: "0xFFB838FF", focusFill: "0xFFB8382E", focusGlow: "0xFFB83847", onAmber: "0x160D02FF",
+        coralPilot: "0xE8642CFF", statusAmber: "0xFFB86AFF",
+        jade: "0x1D9B7BFF", jadeProgress: "0x2BB592FF", jadeHighlight: "0x8DF3D8FF",
+        logoBay: "0x07100EFF", tubeGlass: "0x040A08FF", fieldFill: "0x07100EFF", fieldBorder: "0x2E6A58FF",
+        sheetTop: "0x122621FF", sheetBottom: "0x0D1D19FF"
+    }
+end function

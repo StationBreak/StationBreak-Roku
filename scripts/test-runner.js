@@ -4541,6 +4541,15 @@ jellyfinSection(
   4,
 );
 
+// 4zf3c. Fire's redesign "The set": its palette and type roles.
+jellyfinSection(
+  "4zf3c set look",
+  "set look",
+  ["ui/SetColors", "ui/SetFonts"],
+  "setlook.test.brs",
+  6,
+);
+
 // 4zf4. The seasons of catalog 12 (#256): core/Season.bs, pure; not wired until the catalog has seasonal recipes.
 jellyfinSection(
   "4zf4 seasons",
@@ -10679,10 +10688,10 @@ section("6t brand fonts", () => {
       record("fonts manifest line is well formed", false, line);
   }
   record(
-    "src/fonts holds plain files only, exactly the ones docs/fonts.sha256 lists: Manrope Regular, Medium, SemiBold and Bold, Space Mono Bold and Ranchers, and the three OFL texts",
+    "src/fonts holds plain files only, exactly the ones docs/fonts.sha256 lists: Manrope Regular, Medium, SemiBold and Bold, Space Mono Bold, Ranchers, Jost Bold and ExtraBold, Plus Jakarta Sans Medium to ExtraBold, and the five OFL texts",
     listed.problems.length === 0 &&
       listed.files.join("\n") === [...manifest.keys()].sort().join("\n") &&
-      listed.files.length === 9,
+      listed.files.length === 17,
     `${listed.files.length} files; ${listed.problems.join("; ")}`,
   );
   const mismatched = listed.files.filter(
@@ -10724,6 +10733,47 @@ section("6t brand fonts", () => {
     "every font and OFL text is byte for byte Fire's (core/ui/src/main/res/font, assets/licenses) and Fire's own manifest lists the same hash",
     notFire.length === 0,
     notFire.join("; "),
+  );
+  // "The set" faces are newer than REFERENCE_COMMIT, so the checkout lacks them: these are the hashes in Fire's core/ui/fonts.sha256 at cf592f27.
+  const setFire = {
+    "Jost-Bold.ttf":
+      "dbc0f62fa0fd28db503db250c522dfe485fa92534145ddf54090310a4d2043cf",
+    "Jost-ExtraBold.ttf":
+      "bd5fbbe63558accdb59de76f111176de3ec047378a3ad6e9b52242c0a76c445f",
+    "PlusJakartaSans-Medium.ttf":
+      "71792e14e0cddabe8c841adcf19af2d6d9ba15d601fadcee85b628f2fdebc32e",
+    "PlusJakartaSans-SemiBold.ttf":
+      "78bd7ed588a552787563ed38b7b0d22442daf847531f04889368a51e0c450156",
+    "PlusJakartaSans-Bold.ttf":
+      "1231e9a017c81509c68f6bdbf520535248f71c9e7515c5d92d1b5c164c93d6eb",
+    "PlusJakartaSans-ExtraBold.ttf":
+      "c8d553a7956de3bf2e329bfb1692c96b5735ac7a65b711331705c36b598f0c87",
+    "OFL-Jost.txt":
+      "1af3438a4d5f0ed2bdbc5751a5a67ebf6d537334161184b7fbb68503ef0ea0c5",
+    "OFL-PlusJakartaSans.txt":
+      "995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99",
+  };
+  const notSet = Object.entries(setFire)
+    .filter(([name, hash]) => manifest.get(name) !== hash)
+    .map(([name]) => name);
+  record(
+    "the set's fonts and OFL texts are the bytes Fire ships",
+    notSet.length === 0,
+    notSet.join("; "),
+  );
+  // A misspelt file would pass the headless tests and show no text on a device.
+  const setUris = [
+    ...fs
+      .readFileSync(
+        path.join(root, "src", "source", "ui", "SetFonts.bs"),
+        "utf-8",
+      )
+      .matchAll(/uri: "pkg:\/fonts\/([\w.-]+)"/g),
+  ].map((m) => m[1]);
+  record(
+    "every file SetFonts.bs names is a bundled font",
+    setUris.length === 16 && setUris.every((n) => manifest.has(n)),
+    setUris.filter((n) => !manifest.has(n)).join("; "),
   );
   const staged = path.join(root, "out", ".roku-deploy-staging", "fonts");
   const stagedList = listPlainFiles(staged);
@@ -11018,6 +11068,7 @@ const sectionWeights = {
   "6s brand colours": 1,
   "6u deploy file list": 1,
   "6t brand fonts": 1,
+  "4zf3c set look": 1,
 };
 const defaultShardTotal = 4;
 
