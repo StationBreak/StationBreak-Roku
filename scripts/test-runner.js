@@ -11058,13 +11058,13 @@ const sectionWeights = {
   "6h log lines": 1,
   "6i manifest art": 1,
   "6r channel marks assets": 1,
+  "6x set art": 1,
   "6j launch beacons": 1,
   "6l sign-out notify": 1,
   "6q component script closure": 1,
   "6s brand colours": 1,
   "6u deploy file list": 1,
   "6t brand fonts": 1,
-  "6x set art": 1,
 };
 const defaultShardTotal = 4;
 
