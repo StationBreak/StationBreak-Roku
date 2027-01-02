@@ -1,6 +1,6 @@
 # Fonts
 
-The channel draws its text in the Fire TV app's three faces (issue #260; the colours are in `src/source/ui/BrandColors.bs`). The six TrueType files in `src/fonts/` are Fire's own, byte for byte, from the reference's `core/ui/src/main/res/font/`; `docs/fonts.sha256` lists them with their licence texts (`sha256sum` format, paths from the repo root). Test section "6t brand fonts" fails when a file stops matching its hash, is not Fire's, is missing or extra (also in the STAGED package), when a component uses a system font, or when a `<Font>` in `src/components` is not one of the roles below.
+The channel draws its text in the Fire TV app's faces (issue #260; the colours are in `src/source/ui/BrandColors.bs`). The TrueType files in `src/fonts/` are Fire's own, byte for byte, from the reference's `core/ui/src/main/res/font/`; `docs/fonts.sha256` lists them with their licence texts (`sha256sum` format, paths from the repo root). Test section "6t brand fonts" fails when a file stops matching its hash, is not Fire's, is missing or extra (also in the STAGED package), when a component uses a system font, or when a `<Font>` in `src/components` is not one of the roles below (or of `SetFonts.bs`).
 
 ## The faces
 
@@ -14,7 +14,7 @@ Only the weights the channel draws are copied: Fire's four Manrope weights are a
 
 ## Provenance and licence
 
-All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there has the upstream repositories and commits: Manrope googlefonts/manrope `6f81ebecdf65e4463b798cc07b16a4f8d5216917`; Space Mono google/fonts `e7db6ca603fd4862010383ff17ffd6cc4ffac1c0`; Ranchers google/fonts `90abd17b4f97671435798b6147b698aa9087612f`). The licence texts ship with the fonts, in the package: `src/fonts/OFL-Manrope.txt`, `OFL-SpaceMono.txt`, `OFL-Ranchers.txt`, the same bytes as Fire's `core/ui/src/main/assets/licenses/`. `NOTICE` names the three fonts. Fonts load only from the package (`pkg:/fonts/`), never from the server or the network.
+Every face is SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there has the upstream repositories and commits: Manrope googlefonts/manrope `6f81ebecdf65e4463b798cc07b16a4f8d5216917`; Space Mono google/fonts `e7db6ca603fd4862010383ff17ffd6cc4ffac1c0`; Ranchers google/fonts `90abd17b4f97671435798b6147b698aa9087612f`). The licence texts ship with the fonts, in the package: `src/fonts/OFL-Manrope.txt`, `OFL-SpaceMono.txt`, `OFL-Ranchers.txt`, the same bytes as Fire's `core/ui/src/main/assets/licenses/`. `NOTICE` names every font; "The set" below has Jost and Plus Jakarta Sans. Fonts load only from the package (`pkg:/fonts/`), never from the server or the network.
 
 ## The type scale
 
