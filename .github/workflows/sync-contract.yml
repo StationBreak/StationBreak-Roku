@@ -1,0 +1,50 @@
+name: sync-contract
+
+# The incremental-sync contract test (tests/contract/sync.js, #74) against a throwaway Jellyfin with synthetic media.
+# It uses no secrets. A workflow of its own, and not a required check until it has proven stable: a failure here
+# leaves the CI workflow green, so the automatic review (pr-review.yml) still starts.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync-contract:
+    name: sync-contract
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Jellyfin 12.4, the digest stationbreaktv's jellyfin-contract.yml pins.
+      JELLYFIN_IMAGE: ghcr.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Install ffmpeg
+        run: command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+
+      - name: Incremental sync against a throwaway server
+        run: node tests/contract/sync.js
