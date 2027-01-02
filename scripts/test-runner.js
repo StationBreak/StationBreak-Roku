@@ -10761,6 +10761,20 @@ section("6t brand fonts", () => {
     notSet.length === 0,
     notSet.join("; "),
   );
+  // A misspelt file would pass the headless tests and show no text on a device.
+  const setUris = [
+    ...fs
+      .readFileSync(
+        path.join(root, "src", "source", "ui", "SetFonts.bs"),
+        "utf-8",
+      )
+      .matchAll(/uri: "pkg:\/fonts\/([\w.-]+)"/g),
+  ].map((m) => m[1]);
+  record(
+    "every file SetFonts.bs names is a bundled font",
+    setUris.length === 16 && setUris.every((n) => manifest.has(n)),
+    setUris.filter((n) => !manifest.has(n)).join("; "),
+  );
   const staged = path.join(root, "out", ".roku-deploy-staging", "fonts");
   const stagedList = listPlainFiles(staged);
   const stagedProblems = [...stagedList.problems];
