@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    A full screen of Fire's redesign "The set": the chassis, the tube and its backdrop as one picture, and under the tube the sign-off row (wordmark left, clock right; SPEC 3.2).
+    A screen lays its content over it. `wash` asks for the setup screens' darker picture; `signOff` false leaves the row out, as Fire's splash and launch check do.
+-->
+<component name="SetSlate" extends="Group">
+    <interface>
+        <field id="appearance" type="string" value="Dark" onChange="onLook" />
+        <field id="wash" type="boolean" onChange="onLook" />
+        <field id="signOff" type="boolean" value="true" onChange="onLook" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/SetSlate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SetColors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SetParts.bs" />
+    <children>
+        <Poster id="art" width="1920" height="1080" />
+        <Poster id="wordmark" translation="[96, 971]" width="235" height="60" />
+        <Label id="clock" translation="[1224, 970]" width="600" height="62" horizAlign="right" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/PlusJakartaSans-Bold.ttf" size="28" />
+        </Label>
+        <Timer id="tick" duration="10" repeat="true" />
+    </children>
+</component>

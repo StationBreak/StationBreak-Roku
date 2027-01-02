@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    A remote key and what it does, as Fire's redesign "The set" draws it (SPEC 3.3): the key's name on a jade cap, then the label. `hintWidth` is set once both are, so a row of hints
+    can be laid side by side.
+-->
+<component name="SetKeyHint" extends="Group">
+    <interface>
+        <field id="appearance" type="string" value="Dark" onChange="onHint" />
+        <field id="key" type="string" onChange="onHint" />
+        <field id="label" type="string" onChange="onHint" />
+        <field id="hintWidth" type="integer" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/SetKeyHint.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SetColors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SetParts.bs" />
+    <children>
+        <Poster id="cap" uri="pkg:/images/set/key-cap.9.png" height="36" />
+        <Label id="capText" height="36" vertAlign="center" horizAlign="center">
+            <Font role="font" uri="pkg:/fonts/PlusJakartaSans-ExtraBold.ttf" size="24" />
+        </Label>
+        <Label id="text" height="36" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/PlusJakartaSans-Medium.ttf" size="28" />
+        </Label>
+    </children>
+</component>

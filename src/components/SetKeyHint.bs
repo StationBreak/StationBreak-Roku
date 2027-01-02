@@ -1,0 +1,26 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' A key hint. See SetKeyHint.xml.
+
+sub init()
+    m.cap = m.top.findNode("cap")
+    m.capText = m.top.findNode("capText")
+    m.text = m.top.findNode("text")
+    onHint()
+end sub
+
+sub onHint()
+    ' A width of 0 lets a Label take its text's width, which boundingRect then gives.
+    m.capText.width = 0
+    m.text.width = 0
+    m.capText.text = m.top.key
+    m.text.text = m.top.label
+    at = SetKeyHintLayout(m.capText.boundingRect().width, m.text.boundingRect().width)
+    m.cap.width = at.capWidth
+    m.capText.width = at.capWidth
+    m.text.translation = [at.labelX, 0]
+    ' The cap is jade in both appearances, so its name stays the night cream.
+    m.capText.color = SetPalette("Dark").textPrimary
+    m.text.color = SetPalette(m.top.appearance).textSecondary
+    m.top.hintWidth = at.width
+end sub

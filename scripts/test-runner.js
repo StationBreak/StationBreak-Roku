@@ -4550,6 +4550,15 @@ jellyfinSection(
   6,
 );
 
+// 4zf3d. What the set's shared components work out.
+jellyfinSection(
+  "4zf3d set parts",
+  "set parts",
+  ["ui/SetParts"],
+  "setparts.test.brs",
+  4,
+);
+
 // 4zf4. The seasons of catalog 12 (#256): core/Season.bs, pure; not wired until the catalog has seasonal recipes.
 jellyfinSection(
   "4zf4 seasons",
@@ -7678,6 +7687,7 @@ section("6x set art", () => {
     "slate-day.jpg": "1920x1080",
     "slate-night.jpg": "1920x1080",
     "slate-setup-night.jpg": "1920x1080",
+    "key-cap.9.png": "38x38",
     "stan-bezel.png": "124x121",
     "tube-guide-day.png": "798x528",
     "tube-guide-night.png": "798x528",
@@ -9581,7 +9591,10 @@ section("6q component script closure", () => {
             f !== "StanArtHost.xml" &&
             f !== "SnowArt.xml" &&
             f !== "UserGuideQr.bs" &&
-            f !== "TransportStrip.xml",
+            f !== "TransportStrip.xml" &&
+            // The set's shared components: their own bundled images (6x holds those).
+            f !== "SetSlate.bs" &&
+            f !== "SetKeyHint.xml",
         )
         .every((f) => {
           let text = code(read("components", f)).replace(
@@ -10901,6 +10914,13 @@ section("6t brand fonts", () => {
   const allowed = new Set(
     names.map((n) => `${roles[n].file}|${roles[n].size}`),
   );
+  // A set component writes a role of SetFonts.bs, the set's own table.
+  const setBs = fs.readFileSync(
+    path.join(root, "src", "source", "ui", "SetFonts.bs"),
+    "utf-8",
+  );
+  for (const m of setBs.matchAll(/uri: "pkg:\/fonts\/([\w.-]+)", size: (\d+)/g))
+    allowed.add(`${m[1]}|${m[2]}`);
   const stray = [];
   const asked = [];
   let fontNodes = 0;
@@ -10934,7 +10954,7 @@ section("6t brand fonts", () => {
   for (const [name, role] of asked)
     if (!roles[role]) stray.push(`${name}: role ${role}`);
   record(
-    'every component font is a <Font role="font"> child or a BrandFontNode of a role of BrandFonts.bs: no system font, no file or size outside the table',
+    'every component font is a <Font role="font"> child or a BrandFontNode of a role of BrandFonts.bs: no system font, no file or size outside that table and SetFonts.bs',
     stray.length === 0 && fontNodes >= 40 && asked.length >= 12,
     `${fontNodes} Font nodes, ${asked.length} role requests; ${stray.slice(0, 6).join("; ")}`,
   );
@@ -11102,6 +11122,7 @@ const sectionWeights = {
   "6t brand fonts": 1,
   "4zf3c set look": 1,
   "6x set art": 1,
+  "4zf3d set parts": 1,
 };
 const defaultShardTotal = 4;
 

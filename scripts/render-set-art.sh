@@ -59,3 +59,8 @@ bezel="$(grep -o '<g aria-label="jade bezel s4b">.*</g><rect x="-100" y="-70"' "
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-290 -320 600 520"><mask id="hole" maskUnits="userSpaceOnUse" x="-290" y="-320" width="600" height="520"><rect x="-290" y="-320" width="600" height="520" fill="#fff"/><rect x="-100" y="-70" width="144" height="136" rx="30" fill="#000"/></mask><g mask="url(#hole)">%s</g></svg>' "$bezel" >"$tmp/bezel.svg"
 rsvg-convert -w 440 -h 381 "$tmp/bezel.svg" -o "$tmp/bezel.png"
 convert "$tmp/bezel.png" -crop 124x121+130+174 +repage -strip -define png:exclude-chunks=date,time "PNG32:$out/stan-bezel.png"
+
+# The key cap (SPEC 3.3): jade fill, jadeite rim, radius 9, 36 px tall. A 9-patch, stretched between the corners to the width of its key's name.
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#105A47"/><stop offset="1" stop-color="#08372B"/></linearGradient><linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8DF3D8"/><stop offset="0.18" stop-color="#2BB592"/><stop offset="0.54" stop-color="#17876B"/><stop offset="0.88" stop-color="#0C5040"/><stop offset="1" stop-color="#073128"/></linearGradient></defs><rect x="1" y="1" width="34" height="34" rx="8" fill="url(#f)" stroke="url(#r)" stroke-width="2"/></svg>' >"$tmp/cap.svg"
+rsvg-convert "$tmp/cap.svg" -o "$tmp/cap.png"
+convert -size 38x38 xc:none "$tmp/cap.png" -geometry +1+1 -composite -fill black +antialias -draw 'line 12,0 25,0' -draw 'line 0,12 0,25' -draw 'line 12,37 25,37' -draw 'line 37,12 37,25' -strip -define png:exclude-chunks=date,time "PNG32:$out/key-cap.9.png"

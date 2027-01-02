@@ -1,0 +1,34 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The slate ground and its sign-off row. See SetSlate.xml.
+
+sub init()
+    m.art = m.top.findNode("art")
+    m.wordmark = m.top.findNode("wordmark")
+    m.clock = m.top.findNode("clock")
+    m.tick = m.top.findNode("tick")
+    m.tick.observeField("fire", "showTime")
+    m.now = CreateObject("roDateTime")
+    onLook()
+end sub
+
+sub onLook()
+    m.art.uri = SetSlateArt(m.top.appearance, m.top.wash)
+    m.wordmark.visible = m.top.signOff
+    m.clock.visible = m.top.signOff
+    if not m.top.signOff
+        m.tick.control = "stop"
+        return
+    end if
+    m.wordmark.uri = SetWordmarkArt(m.top.appearance)
+    m.clock.color = SetPalette(m.top.appearance).textPrimary
+    showTime()
+    m.tick.control = "start"
+end sub
+
+' The time in the viewer's own format.
+sub showTime()
+    m.now.mark()
+    m.now.toLocalTime()
+    m.clock.text = m.now.asTimeStringLoc("short")
+end sub

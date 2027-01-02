@@ -1,0 +1,22 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What the set's shared components work out before they draw: SetSlate's picture and SetKeyHint's places. Pure.
+
+' The slate behind a full screen (docs/set-art.md). `wash` is the setup screens' dark wash, which Fire draws at night only.
+function SetSlateArt(appearance as string, wash as boolean) as string
+    if wash then return "pkg:/images/set/slate-setup-night.jpg"
+    if appearance = "Light" then return "pkg:/images/set/slate-day.jpg"
+    return "pkg:/images/set/slate-night.jpg"
+end function
+
+' The sign-off row's wordmark.
+function SetWordmarkArt(appearance as string) as string
+    if appearance = "Light" then return "pkg:/images/set/wordmark-day.png"
+    return "pkg:/images/set/wordmark-night.png"
+end function
+
+' A key hint (SPEC 3.3): the cap is 13 px wider than the key's name on each side, its label 10 px after it.
+function SetKeyHintLayout(capTextWidth as float, labelWidth as float) as object
+    capWidth = Int(capTextWidth + 0.999) + 26
+    return { capWidth: capWidth, labelX: capWidth + 10, width: capWidth + 10 + Int(labelWidth + 0.999) }
+end function
