@@ -51,6 +51,10 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 - **Line height.** A Roku label takes its line height from the font; Fire sets 1.2x on prose. The overview window (`InfoPanel`) still counts lines from `boundingRect`.
 - **Not mirrored:** Fire's screen body (20 sp, setup messages) is 40 points; the Roku setup lines stay at `body` (32), the size they had room for.
 
+## The set
+
+Fire's redesign "The set" (SPEC 2.2; `src/source/ui/SetFonts.bs`, colours in `SetColors.bs`) adds Jost (Bold, ExtraBold) and Plus Jakarta Sans (Medium, SemiBold, Bold, ExtraBold), used beside the faces above while screens move over. The files and OFL texts are Fire's at cf592f27 (`core/ui/src/main/res/font/`), which cut them as static instances from google/fonts `e7db6ca603fd4862010383ff17ffd6cc4ffac1c0`; `core/ui/FONTS.md` there has the method. Only the weights a role uses are copied.
+
 ## Updating
 
 Copy the new files from the reference, regenerate the manifest (`sha256sum src/fonts/* | LC_ALL=C sort -k2 > docs/fonts.sha256`), and change the count in the test if a file is added.

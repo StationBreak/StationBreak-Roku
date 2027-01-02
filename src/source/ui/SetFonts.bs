@@ -1,0 +1,25 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The type of Fire's "The set" redesign (SPEC 2.2): Jost for titles and numbers, Plus Jakarta Sans for text, Ranchers for slate headlines. One entry per
+' role, sizes in points at 1920 x 1080 (the spec's px). It sits beside BrandFonts.bs while screens move over. A Roku Font has no OpenType feature
+' setting, so clocks and numbers use each face's default figures. Pure; docs/fonts.md.
+function SetFontRoles() as object
+    return {
+        detailTitle: { uri: "pkg:/fonts/Jost-Bold.ttf", size: 48 },
+        heading: { uri: "pkg:/fonts/Jost-Bold.ttf", size: 64 },
+        headingLarge: { uri: "pkg:/fonts/Jost-Bold.ttf", size: 84 },
+        settingsTitle: { uri: "pkg:/fonts/Jost-Bold.ttf", size: 44 },
+        dial: { uri: "pkg:/fonts/Jost-Bold.ttf", size: 28 },
+        dialFocused: { uri: "pkg:/fonts/Jost-ExtraBold.ttf", size: 32 },
+        slateHeadline: { uri: "pkg:/fonts/Ranchers-Regular.ttf", size: 120 },
+        chromeTitle: { uri: "pkg:/fonts/PlusJakartaSans-Bold.ttf", size: 32 },
+        chromeRow: { uri: "pkg:/fonts/PlusJakartaSans-SemiBold.ttf", size: 32 },
+        setupBody: { uri: "pkg:/fonts/PlusJakartaSans-Medium.ttf", size: 30 },
+        sentence: { uri: "pkg:/fonts/PlusJakartaSans-Medium.ttf", size: 28 },
+        sentenceStrong: { uri: "pkg:/fonts/PlusJakartaSans-Bold.ttf", size: 28 },
+        label: { uri: "pkg:/fonts/PlusJakartaSans-Medium.ttf", size: 24 },
+        code: { uri: "pkg:/fonts/PlusJakartaSans-SemiBold.ttf", size: 24 },
+        cellTitle: { uri: "pkg:/fonts/PlusJakartaSans-Bold.ttf", size: 24 },
+        keyCap: { uri: "pkg:/fonts/PlusJakartaSans-ExtraBold.ttf", size: 24 }
+    }
+end function
